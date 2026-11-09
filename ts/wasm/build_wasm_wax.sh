@@ -35,6 +35,8 @@ build() {
 
   cmake --install "${BUILD_DIR}" --component wax_config_ts --prefix "${EXECUTION_PATH}/ts/wasm/lib/build_wasm"
 
+  cmake --install "${BUILD_DIR}" --component wax_brain_key_words_ts --prefix "${EXECUTION_PATH}/ts/wasm/lib/build_wasm"
+
   cmake --install "${BUILD_DIR}" --component wasm_runtime_components --prefix "${EXECUTION_PATH}/ts/wasm/lib/build_wasm"
 
   # Emscripten still uses redundant createRequire for legacy CJS support - remove it so we have proper bundlers support

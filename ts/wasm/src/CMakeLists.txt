@@ -80,6 +80,28 @@ INSTALL( FILES  "${CMAKE_CURRENT_BINARY_DIR}/config.ts"
   DESTINATION .
 )
 
+# The brain key word list as hive builds it into the library: suggestBrainKey() imports it on demand and passes it to
+# the wasm, which does not carry it
+get_target_property( HIVE_PROTOCOL_BINARY_DIR hive_protocol BINARY_DIR )
+set( BRAIN_KEY_WORDS_TS "${CMAKE_CURRENT_BINARY_DIR}/brain_key_words.ts" )
+add_custom_command(
+  OUTPUT "${BRAIN_KEY_WORDS_TS}"
+  COMMAND "${CMAKE_COMMAND}"
+    "-DINPUT=${HIVE_PROTOCOL_BINARY_DIR}/include/hive/protocol/words.b64"
+    "-DOUTPUT=${BRAIN_KEY_WORDS_TS}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/write_brain_key_words.cmake"
+  DEPENDS "${HIVE_PROTOCOL_BINARY_DIR}/include/hive/protocol/words.b64" "${CMAKE_CURRENT_SOURCE_DIR}/write_brain_key_words.cmake"
+  COMMENT "Generating the brain key word list module"
+  VERBATIM
+)
+add_custom_target( brain_key_words_ts ALL DEPENDS "${BRAIN_KEY_WORDS_TS}" )
+# words.b64 is generated with the sources of hive_protocol, in its directory
+add_dependencies( brain_key_words_ts hive_protocol )
+INSTALL( FILES "${BRAIN_KEY_WORDS_TS}"
+  COMPONENT "wax_brain_key_words_ts"
+  DESTINATION .
+)
+
 # Both links install their wax.common.wasm to the same destination, so they must
 # produce the same binary: keep the wasm-level passes shared and put only
 # JS-glue options in each target's LINK_OPTIONS.
