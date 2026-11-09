@@ -59,10 +59,14 @@ set( SOURCES
       wasm_interface.cpp
 )
 
+include( ${WAX_ROOT_PATH}/core/brain_key_word_list.cmake )
+wax_generate_brain_key_word_list_header( "${HIVE_ROOT_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/wax_generated" )
+
 set( INCLUDES "${WAX_ROOT_PATH}"
               "${WAX_ROOT_PATH}/core"
               "${HIVE_ROOT_PATH}/libraries/chain/include"
               "${GENERATED_ASSERT_ID_DIR}"
+              "${CMAKE_CURRENT_BINARY_DIR}/wax_generated"
 )
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../../hive/libraries/protocol/get_config.d/generate_get_config.cmake")

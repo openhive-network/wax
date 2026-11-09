@@ -460,8 +460,16 @@ export class WaxBaseApi implements IWaxBaseInterface {
     return Number(manabarRegenerationTime);
   }
 
-  public suggestBrainKey(): IBrainKeyData {
-    const data = this.wasmManager.safeWasmCall(() => this.protocol.cpp_suggest_brain_key());
+  public async suggestBrainKey(): Promise<IBrainKeyData> {
+    // The word list is loaded only when a brain key is suggested, the wasm does not carry it
+    let wordList: string;
+    try {
+      ({ default: wordList } = await import("../build_wasm/brain_key_words.js"));
+    } catch (error) {
+      // E.g. a bundler that did not emit the file or a network error: report it as the other errors of wax
+      throw new WaxError(`Failed to load the brain key word list: ${error instanceof Error ? error.message : String(error)}`, error instanceof Error ? error : undefined);
+    }
+    const data = this.wasmManager.safeWasmCall(() => this.protocol.cpp_suggest_brain_key_from_word_list(wordList));
 
     return {
       associatedPublicKey: data.associated_public_key as string,
