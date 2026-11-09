@@ -1,9 +1,11 @@
 import { expect } from '@playwright/test';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import { test } from '../assets/jest-helper';
 import { protoTx } from '../assets/data.proto-protocol';
 import { numToHighLow, transaction, serialization_sensitive_transaction, witness_properties, vote_operation, required_authorities_transaction, transfer_operation } from "../assets/data.protocol";
 import type { binary_data_node, json_price, VectorBinaryDataNode } from '../../dist/lib/build_wasm/wax.common';
+import brainKeyWordList from '../../dist/lib/build_wasm/brain_key_words.js';
 import { binaryDataHf26Transfer, binaryDataHf26TransferOperation, binaryDataHf26Vote, binaryDataLegacyTransfer, binaryDataLegacyTransferOperation } from '../assets/data.binary';
 
 const parseBinaryChildren = (data: VectorBinaryDataNode) => {
@@ -676,15 +678,40 @@ test.describe('WASM Protocol', () => {
     expect(retVal.wif_private_key).toBe("5J89tdX8b1wQJHcqDMDVn1UwvtiYFK53PQEgG5gL5oCEk83Us12");
   });
 
-  test('Should be able to suggest brain key', async ({ wasmTest }) => {
-    const retVal = await wasmTest.dynamic(({ protocol }) => {
-      return protocol.cpp_suggest_brain_key();
-    });
+  test('Should be able to suggest brain key from the hive word list', async ({ wasmTest }) => {
+    // Random, so the web and node results differ
+    const retVal = await wasmTest.dynamic(({ protocol }, wordList) => {
+      const data = protocol.cpp_suggest_brain_key_from_word_list(wordList);
 
-    expect(retVal.associated_public_key).toHaveLength(53);
-    expect((retVal.brain_key as string).length).toBeGreaterThan(0);
-    expect(retVal.wif_private_key).toHaveLength(51);
+      return { ...data, calculated_public_key: protocol.cpp_calculate_public_key(data.wif_private_key as string) };
+    }, brainKeyWordList);
+
+    const words = inflateRawSync(Buffer.from(brainKeyWordList, 'base64')).toString().split('\n');
+    const brainKeyWords = (retVal.brain_key as string).split(' ');
+
+    expect(brainKeyWords).toHaveLength(16);
+    for (const word of brainKeyWords)
+      expect(words).toContain(word.toLowerCase());
+    expect(retVal.associated_public_key).toBe(retVal.calculated_public_key);
   });
+
+  for (const { name, words, message } of [
+    // A list of one word would give a brain key of 16 bits of entropy
+    { name: 'of another size', words: 'alpha\n', message: /The brain key word list has \$\{size\} words instead of \$\{expected\}.*"size":1,"expected":49744/ },
+    { name: 'with a changed word', words: inflateRawSync(Buffer.from(brainKeyWordList, 'base64')).toString().replace(/^[^\n]*/, 'alpha'), message: /The brain key word list has SHA-256 \$\{hash\} instead of \$\{expected\}/ }
+  ])
+    test(`Should not suggest brain key from a word list ${name}`, async ({ wasmTest }) => {
+      const retVal = await wasmTest(({ protocol }, wordList) => {
+        try {
+          protocol.cpp_suggest_brain_key_from_word_list(wordList);
+        } catch (error) {
+          return (error as Error).message;
+        }
+        return undefined;
+      }, deflateRawSync(words).toString('base64'));
+
+      expect(retVal).toMatch(message);
+    });
 
   test('Should be able to calculate public key', async ({ wasmTest }) => {
     const retVal = await wasmTest(({ protocol }, privateKey) => {
