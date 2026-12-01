@@ -168,6 +168,9 @@ sync_hiveio_api:
 # Verify that include refs match submodule commits
 verify_include_refs:
   extends: .verify_multiple_refs_template
+  tags:  # the template's list without $RUNNER_TRUST: tags replace, so restate it (#247)
+  - public-runner-docker
+  - $RUNNER_TRUST
   needs: []
   variables:
     VERIFY_REFS: "hive:hive/hive ts/npm-common-config:hive/common-ci-configuration"
@@ -175,6 +178,9 @@ verify_include_refs:
 # Build hiveio-api package (build only, test and deploy in later stages)
 hiveio_api_package:
   stage: build
+  tags:  # the template's list without $RUNNER_TRUST: tags replace, so restate it (#247)
+  - public-runner-docker
+  - $RUNNER_TRUST
   variables:
     HIVE_PROJECT_ROOT: "${CI_PROJECT_DIR}/hive"
     API_GENERATION_DIR: "${HIVE_PROJECT_ROOT}/libraries/plugins/apis/api_generation"
@@ -1121,6 +1127,9 @@ build_wax_rust_builder_image:
 
 generate_html_docs:
   extends: .generate_html_docs_template
+  tags:  # the template's list without $RUNNER_TRUST: tags replace, so restate it (#247)
+  - public-runner-docker
+  - $RUNNER_TRUST
   variables:
     SOURCE_DIR: "${TS_SOURCE_DIR}"
     PACKAGE_NAME: "@hiveio/wax"
@@ -1131,6 +1140,9 @@ generate_html_docs:
 
 deploy_to_github_pages:
   extends: .deploy_github_pages_full_template
+  tags:  # the template's list without $RUNNER_TRUST: tags replace, so restate it (#247)
+  - public-runner-docker
+  - $RUNNER_TRUST
   image: "${CI_BASE_IMAGE}"
   variables:
     PROJECT_NAME: "wax"
