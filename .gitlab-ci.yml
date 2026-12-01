@@ -14,14 +14,30 @@ stages:
 # aidev/integration runs no pipeline; one started by hand or through the API does
 # (`glab ci run -b aidev/integration`), which is how its MR into develop gets the
 # pipeline develop's merge rule requires.
+#
+# RUNNER_TRUST picks the runner pool: every job carries it in its tags, so a
+# pipeline on a protected ref (develop, master, release tags) runs only on the
+# trusted runners and any other ref only on the untrusted ones
+# (hive/common-ci-configuration#94, #95). This workflow replaces ccc's, so it has
+# to set the variable itself; the protected copy of each rule must come first.
 workflow:
   rules:
     - if: $CI_COMMIT_BRANCH =~ /^(ai|session)\//
       when: never
     - if: $CI_COMMIT_BRANCH == "aidev/integration" && $CI_PIPELINE_SOURCE !~ /^(web|api)$/
       when: never
+    - if: $CI_COMMIT_TAG && $CI_COMMIT_REF_PROTECTED == "true"
+      variables:
+        RUNNER_TRUST: "trusted"
     - if: $CI_COMMIT_TAG
+      variables:
+        RUNNER_TRUST: "untrusted"
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
+      variables:
+        RUNNER_TRUST: "trusted"
     - if: $CI_COMMIT_BRANCH
+      variables:
+        RUNNER_TRUST: "untrusted"
 
 include:
   # Override common-ci-configuration templates with our submodule ref (must come AFTER hive/hive include)
@@ -112,6 +128,7 @@ image: "${CI_BASE_IMAGE}"
 default:
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 # Sync hiveio-api version in poetry.lock when hive submodule is bumped.
 # Runs on Renovate branches where the submodule changed but the lock wasn't updated.
@@ -145,6 +162,7 @@ sync_hiveio_api:
     git push origin "${CI_COMMIT_BRANCH}"
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 # Verify that include refs match submodule commits
 verify_include_refs:
@@ -246,6 +264,7 @@ build_wheel:
       dotenv: "build_wheel.env"
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 build_rust:
   stage: build
@@ -280,6 +299,7 @@ build_rust:
     - ${CI_PROJECT_DIR}/rust/signers/beekeeper/Cargo.toml
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 test_rust:
   stage: test_rust
@@ -307,6 +327,7 @@ test_rust:
   - sccache --show-stats || true
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 .deploy_rust_crate_to_crates_io:
   variables:
@@ -328,6 +349,7 @@ test_rust:
   - cargo publish -p ${CRATE_NAME} --allow-dirty
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 deploy_wax_macros_to_crates_io:
   extends: .deploy_rust_crate_to_crates_io
@@ -421,6 +443,7 @@ wax_wasm_proto_tsc_generation:
 
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 wax_wasm_build_tests:
   extends:
@@ -449,6 +472,7 @@ wax_wasm_build_tests:
 
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 generate_docs:
   stage: build
@@ -476,6 +500,7 @@ generate_docs:
     expire_in: 1 week
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 pre_commit_checks:
   stage: static_code_analysis
@@ -510,6 +535,7 @@ pre_commit_checks:
     - python/wax/poetry.lock
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 .verify_wax_poetry_lock_stability:
   stage: static_code_analysis
@@ -519,6 +545,7 @@ pre_commit_checks:
     PYPROJECT_DIR: "${WAX_DIR}"
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 .verify_test_tools_poetry_lock_stability:
   stage: static_code_analysis
@@ -528,6 +555,7 @@ pre_commit_checks:
     PYPROJECT_DIR: "${TEST_TOOLS_DIR}"
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 .verify_examples_poetry_lock_stability:
   stage: static_code_analysis
@@ -537,6 +565,7 @@ pre_commit_checks:
     PYPROJECT_DIR: "${CI_PROJECT_DIR}/examples/python"
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 push_to_wiki:
   extends: .npm_push_doc_template
@@ -553,6 +582,7 @@ push_to_wiki:
     artifacts: true
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 .runtime_like_python_env:
   stage: test_python
@@ -579,6 +609,7 @@ push_to_wiki:
   - pip list
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 # pytest-family versions come from common-ci-configuration's python-test-tools constraints, not the
 # packages' dev groups; the job fails when the constraints of PYTHON_TEST_TOOLS_TAG cannot be read.
@@ -634,6 +665,7 @@ test_installing_wax_from_registry:
   - python3 -c "import wax; print(wax.__version__); exit()"
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 test_wax_protobuf_python:
   extends:
@@ -689,6 +721,7 @@ test_wax_wasm:
     artifacts: true
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
   parallel:
     matrix:
     - TEST_GROUPS: [--project=wax_testsuite, --project=wax_utils
@@ -718,6 +751,7 @@ test_wax_wasm_live_api:
   allow_failure: true
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
   script:
   - cd ts
   - npm run test -- --project=healthchecker_tests
@@ -746,6 +780,7 @@ test_wax_wasm_proto_pattern:
     expire_in: 1 week
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 test_wax_wasm_examples:
   extends:
@@ -763,6 +798,7 @@ test_wax_wasm_examples:
   - npm run examples
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 test_wax_wasm_signature_extension:
   extends:
@@ -778,6 +814,7 @@ test_wax_wasm_signature_extension:
   - npm run examples:signature-extension
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 .deploy_wheel_needs: &deploy_wheel_needs
   needs:
@@ -794,6 +831,7 @@ deploy_wheel_to_gitlab:
   when: on_success
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 deploy_wheel_to_pypi:
   extends: .deploy_wheel_to_pypi_template
@@ -803,6 +841,7 @@ deploy_wheel_to_pypi:
   <<: *deploy_wheel_needs
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 deploy_wax_wasm_dev_package:
   extends:
@@ -821,6 +860,7 @@ deploy_wax_wasm_dev_package:
     artifacts: true
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 deploy_wax_wasm_production_public_npm:
   extends:
@@ -840,6 +880,7 @@ deploy_wax_wasm_production_public_npm:
 
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 test_helpy:
   extends:
@@ -857,6 +898,7 @@ test_helpy:
       junit: $CI_PROJECT_DIR/report.xml
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 .build_python_docs_env:
   extends: .runtime_like_python_env
@@ -912,6 +954,7 @@ build_python_docs:
   tags:  # has to be a single runner or cache should be shared between multiple runners
   - public-runner-docker
   - data-cache-storage
+  - $RUNNER_TRUST
 
 deploy_python_docs:
   pages: true
@@ -963,6 +1006,7 @@ build_and_publish_wax_doc_snippets_image:
     "${CI_COMMIT_TAG}"
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
   rules:
   - if: '$CI_COMMIT_TAG'
     when: on_success
@@ -981,6 +1025,7 @@ test_wax_doc_snippets_image:
       python -c "import wax; import os; expected = os.environ['EXPECTED_VERSION'].replace('-rc', 'rc'); print(f'Installed hiveio-wax version - {wax.__version__}'); assert wax.__version__ == expected, f'Version mismatch: {wax.__version__} != {expected}'"
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
   rules:
   - if: '$CI_COMMIT_TAG'
     when: on_success
@@ -1015,6 +1060,7 @@ build_wax_ci_base_image:
       --push .
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
   rules:
     # Run on Dockerfile.ci changes
   - if: $CI_COMMIT_BRANCH
@@ -1053,6 +1099,7 @@ build_wax_rust_builder_image:
       --push rust/docker
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
   rules:
     # Run on Dockerfile changes
   - if: $CI_COMMIT_BRANCH
@@ -1110,6 +1157,7 @@ deploy_to_github_pages:
     PYPROJECT_DIR: "${TEST_TOOLS_DIR}"
   tags:
   - public-runner-docker
+  - $RUNNER_TRUST
 
 build_test_tools_wheel:
   extends:
