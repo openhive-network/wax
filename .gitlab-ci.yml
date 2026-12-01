@@ -19,7 +19,8 @@ stages:
 # pipeline on a protected ref (develop, master, release tags) runs only on the
 # trusted runners and any other ref only on the untrusted ones
 # (hive/common-ci-configuration#94, #95). This workflow replaces ccc's, so it has
-# to set the variable itself; the protected copy of each rule must come first.
+# to set the variable itself. Each copy states its own protection condition, so
+# the routing does not depend on rule order (ccc's check-runner-trust.py requires it).
 workflow:
   rules:
     - if: $CI_COMMIT_BRANCH =~ /^(ai|session)\//
@@ -29,13 +30,13 @@ workflow:
     - if: $CI_COMMIT_TAG && $CI_COMMIT_REF_PROTECTED == "true"
       variables:
         RUNNER_TRUST: "trusted"
-    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_TAG && $CI_COMMIT_REF_PROTECTED != "true"
       variables:
         RUNNER_TRUST: "untrusted"
     - if: $CI_COMMIT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
       variables:
         RUNNER_TRUST: "trusted"
-    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_REF_PROTECTED != "true"
       variables:
         RUNNER_TRUST: "untrusted"
 
