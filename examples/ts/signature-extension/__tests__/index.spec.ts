@@ -56,6 +56,9 @@ test.describe('Signature extension tests', () => {
     page.on("console", (msg) => {
       console.log(`[${msg.type()}]>> Page console: ${msg.text()}`);
     });
+    page.on("pageerror", (error) => {
+      console.log(`[pageerror]>> Page error: ${error}`);
+    });
 
     page.setViewportSize({ width: 500, height: 700 });
 
@@ -106,19 +109,8 @@ test.describe('Signature extension tests', () => {
 
     //await page.pause();
 
+    /// No account is stored yet (Keychain rejected the initial one), so popup.html opens on its "Add an account" page
     await page.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: 'load' });
-
-    /// To reach account import page, after initial setup, dedicated option must be selected from menu (if appears)
-    try{
-    const settingsCtrl = page.getByTestId('clickable-settings').locator('path');
-    await settingsCtrl.waitFor({ timeout: 1000 });
-    await settingsCtrl.click();
-    await page.getByText('Accounts').click();
-    await page.getByText('Add account').click();
-  }
-    catch(e){
-      console.log('Settings navigation failed, Keychain UI may have changed, attempting direct account configuration...');
-    }
 
     try {
       await configureUserAccount(page, testedAccountAuthorityData.accountName, testedAccountAuthorityData.privateKey);
@@ -144,17 +136,20 @@ test.describe('Signature extension tests', () => {
     /// uncomment to allow debugging and recording while playwright performs actions
     //await page.pause();
 
+    const keyChainButton = testPage.getByRole('button', {name: 'Use Keychain'});
+    await keyChainButton.waitFor();
+
+    /// The button is static markup, but its onclick handler is assigned only once the page has fetched the test account from the API
+    console.log("Awaiting the page's Keychain handler");
+    await testPage.waitForFunction(() => typeof (window as unknown as { useKeychain?: unknown }).useKeychain === 'function');
+
     console.log("Acquiring a popupPromise");
 
     const popupPromise = context.waitForEvent('page');
 
-    const keyChainButton = testPage.getByRole('button', {name: 'Use Keychain'});
-    await keyChainButton.waitFor();
-
     console.log("Attempting to press 'Use keychain'");
 
-     await keyChainButton.focus();
-     await keyChainButton.click({delay: 750});
+    await keyChainButton.click();
 
      console.log("Awaiting popupPromise");
 
