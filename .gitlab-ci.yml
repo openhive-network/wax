@@ -43,7 +43,7 @@ workflow:
 include:
   # Override common-ci-configuration templates with our submodule ref (must come AFTER hive/hive include)
 - project: 'hive/common-ci-configuration'
-  ref: 468f7fbcdea42fa2ae391b9db4fe0138bb514cf2
+  ref: a5139f2e2ed2918e3ddaff79481e29b96f69d380
   file:
   - '/templates/npm_projects.gitlab-ci.yml'
   - '/templates/wasm_build.gitlab-ci.yml'
@@ -574,23 +574,6 @@ pre_commit_checks:
   - public-runner-docker
   - $RUNNER_TRUST
 
-push_to_wiki:
-  extends: .npm_push_doc_template
-  stage: deploy
-  variables:
-    SOURCE_DIR: "${TS_SOURCE_DIR}"
-    WIKI_PUSH_TOKEN: "$WIKI_PUSH_TOKEN"
-    DIST_DIR: "${TS_DIST_DIR}"
-
-  needs:
-  - job: generate_docs
-    artifacts: true
-  - job: wax_wasm_proto_tsc_generation
-    artifacts: true
-  tags:
-  - public-runner-docker
-  - $RUNNER_TRUST
-
 .runtime_like_python_env:
   stage: test_python
   extends: .configuration_template
@@ -862,7 +845,6 @@ deploy_wax_wasm_dev_package:
   - job: test_wax_wasm_examples
   - job: test_wax_wasm
   - job: test_wax_wasm_proto_pattern
-  - job: push_to_wiki
   - job: wax_wasm_proto_tsc_generation
     artifacts: true
   tags:
@@ -881,7 +863,6 @@ deploy_wax_wasm_production_public_npm:
   - job: test_wax_wasm_examples
   - job: test_wax_wasm
   - job: test_wax_wasm_proto_pattern
-  - job: push_to_wiki
   - job: wax_wasm_proto_tsc_generation
     artifacts: true
 
@@ -963,23 +944,76 @@ build_python_docs:
   - data-cache-storage
   - $RUNNER_TRUST
 
+# The only job deploying the Pages site. A deployment replaces the whole site, so
+# each one publishes all of it: public/ starts from the gitlab-pages cache, takes
+# this pipeline's Python docs, and the TypeScript release docs of release_docs (its
+# artifact downloaded over the cache in a tag pipeline, else the newest tag's one).
+# default/ missing from the cache is taken from the default branch's deployment.
+# It never publishes a site without either: a failed download fails the job.
 deploy_python_docs:
   pages: true
   extends: .python_docs_deployment_base
   needs:
   - job: build_python_docs
     artifacts: true
+  - job: release_docs
+    artifacts: true
+    optional: true
   variables:
     PAGES_URL: "${CI_PAGES_URL}/${CURRENT_URL}"
+    RELEASE_DOCS_JOB: "release_docs"
   script:
     # See build_wheel: repair workspace ownership after the image uid change
   - sudo chown -R "$(id -u):$(id -g)" "${CI_PROJECT_DIR}" || true
-  - sudo rm -rf "${CI_PROJECT_DIR}/public" || true
+  - mkdir -p "${PAGES_BASE_DIR}"
   - echo "Directory used for gitlab pages publishing ${PAGES_CONTENT_PATH}"
   - rm -rf $PAGES_CONTENT_PATH
   - mkdir -p $PAGES_CONTENT_PATH
   - mv $DOCS_BUILD_TARGET_DIR/* $PAGES_CONTENT_PATH
   - echo "/ /${GITLAB_PAGES_DEFAULT_BRANCH_PATH} 302" > ${PAGES_BASE_DIR}/_redirects    # redirect gitlab pages url like https://wax-cb93b7.pages.syncad.com/ to https://wax-cb93b7.pages.syncad.com/default/
+  - |
+    # fetch_public <ref> <job>: sets http_status; on 200 the job's latest `public` artifact on <ref> is in previous-site/public
+    fetch_public() {
+      rm -rf previous-site previous-site.zip
+      encoded_ref="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1")"
+      http_status="$(curl --silent --show-error --location --output previous-site.zip --write-out '%{http_code}' \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/jobs/artifacts/${encoded_ref}/download?job=$2")"
+      if [ "${http_status}" = 200 ]; then python3 -m zipfile -e previous-site.zip previous-site; fi
+    }
+  - |
+    if [ -n "${CI_COMMIT_TAG:-}" ] && [ "$(head -n 1 "${PAGES_BASE_DIR}/versions.txt" 2>/dev/null)" = "${CI_COMMIT_TAG}" ]; then
+      echo "TypeScript release docs up to ${CI_COMMIT_TAG} taken from this pipeline's ${RELEASE_DOCS_JOB}"
+    else
+      for release_tag in $(git tag --sort=-creatordate); do
+        fetch_public "${release_tag}" "${RELEASE_DOCS_JOB}"
+        case "${http_status}" in
+          200)
+            cp -a previous-site/public/. "${PAGES_BASE_DIR}/"
+            echo "TypeScript release docs up to ${release_tag} restored from its ${RELEASE_DOCS_JOB} artifact"
+            break
+            ;;
+          404) ;;
+          *)
+            echo "Cannot fetch the ${RELEASE_DOCS_JOB} artifact of tag ${release_tag} (HTTP ${http_status}): not publishing a site without the TypeScript release docs" >&2
+            exit 1
+            ;;
+        esac
+      done
+    fi
+    # the release list must not answer / in place of the redirect to the Python docs
+    if [ -f "${PAGES_BASE_DIR}/index.html" ]; then mv "${PAGES_BASE_DIR}/index.html" "${PAGES_BASE_DIR}/releases.html"; fi
+  - |
+    if [ ! -f "${PAGES_BASE_DIR}/${GITLAB_PAGES_DEFAULT_BRANCH_PATH}index.html" ]; then
+      fetch_public "${CI_DEFAULT_BRANCH}" "${CI_JOB_NAME}"
+      if [ "${http_status}" != 200 ] || [ ! -f "previous-site/public/${GITLAB_PAGES_DEFAULT_BRANCH_PATH}index.html" ]; then
+        echo "No ${GITLAB_PAGES_DEFAULT_BRANCH_PATH} Python docs in the cache nor in the ${CI_JOB_NAME} artifact of ${CI_DEFAULT_BRANCH} (HTTP ${http_status}): not publishing a site without them" >&2
+        exit 1
+      fi
+      cp -a "previous-site/public/${GITLAB_PAGES_DEFAULT_BRANCH_PATH}" "${PAGES_BASE_DIR}/"
+      echo "${GITLAB_PAGES_DEFAULT_BRANCH_PATH} Python docs restored from the ${CI_JOB_NAME} artifact of ${CI_DEFAULT_BRANCH}"
+    fi
+    rm -rf previous-site previous-site.zip
   - echo "Documentation will be available at ${PAGES_URL} or through Operate/Environments
     view by pointing ${PAGES_ENV_NAME}"
   environment:
@@ -1137,6 +1171,26 @@ generate_html_docs:
   needs:
   - job: wax_wasm_proto_tsc_generation
     artifacts: true
+
+# =============================================================================
+# GitLab Pages TypeScript release documentation
+# =============================================================================
+# Each release's TypeDoc output at <tag>/ of the `public` artifact, on top of the
+# previous release's artifact of this job (docs/npm-release-docs.md of
+# common-ci-configuration). Keep the job's name: each release restores the earlier
+# ones from the artifact of the job with this name, and deploy_python_docs
+# (RELEASE_DOCS_JOB) reads it too. It does not deploy itself: two Pages jobs would
+# erase each other's content, so deploy_python_docs publishes this tree with the
+# Python docs.
+release_docs:
+  extends: .npm_release_docs_pages_template
+  stage: deploy
+  pages: false
+  needs:
+  - job: generate_html_docs
+    artifacts: true
+  rules:  # generate_html_docs runs on protected refs only
+  - if: $CI_COMMIT_TAG && $CI_COMMIT_REF_PROTECTED == "true"
 
 deploy_to_github_pages:
   extends: .deploy_github_pages_full_template
