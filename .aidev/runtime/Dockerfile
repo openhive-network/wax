@@ -12,6 +12,8 @@
 #   /usr/local/bin/sccache          sccache 0.19.0 when the base's is older than 0.14
 #   /opt/pnpm-store, /opt/corepack  `pnpm fetch` of ts/pnpm-lock.yaml and the
 #                                   `packageManager` pnpm (ts suite, python's mock server)
+#                                   as corepack's default, beside the examples/ts apps'
+#                                   `packageManager` pnpm (ts suite's example-lockfiles)
 #   /wax_boost_root                 static Boost as CI's ci-base-image builds it
 #                                   (prepare_boost.sh), for the native rust and python builds
 #   /usr/local/lib/lib{ssl,crypto,z,bz2}.a  the static libraries python/wax/CMakeLists.txt
@@ -127,6 +129,16 @@ RUN cd /tmp/pnpm-fetch \
     && pnpm fetch \
     && cd / && rm -rf /tmp/pnpm-fetch /tmp/.cache /tmp/.local \
     && chmod -R a+rwX /opt/pnpm-store /opt/corepack
+# `corepack install` also makes the pnpm it installs corepack's default
+# (lastKnownGood.json), which stays ts/'s.
+COPY examples/ts/ /tmp/examples-ts/
+RUN set -e && cp /opt/corepack/lastKnownGood.json /tmp/lastKnownGood.json \
+    && for app in /tmp/examples-ts/*/; do \
+        (cd "$app" && COREPACK_ENABLE_NETWORK=1 corepack install); \
+    done \
+    && mv /tmp/lastKnownGood.json /opt/corepack/lastKnownGood.json \
+    && rm -rf /tmp/examples-ts /tmp/.cache /tmp/.local \
+    && chmod -R a+rwX /opt/corepack
 
 # cargo fetch only needs each package to have a target, not its sources. cargo
 # locks the cargo home even offline, so it stays writable for any uid.

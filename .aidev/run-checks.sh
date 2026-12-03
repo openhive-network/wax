@@ -25,10 +25,15 @@
 #   build-tests  package.json `build:test`: the beekeeper signer and the test sources
 #   tests        Playwright, the projects in OFFLINE_PROJECTS and UNMAPPED_OFFLINE_PROJECTS
 #                below (or the named ones)
-# and one step that needs none of them and skips none after it when it fails:
+# and two steps that need none of them and skip none after them when they fail:
 #   include-refs each submodule in INCLUDE_REFS committed at the `ref:` of its
 #                project's `include:` in .gitlab-ci.yml, one case per submodule
 #                (CI's verify_include_refs)
+#   example-lockfiles  each examples/ts app's pnpm-lock.yaml passes the frozen
+#                install's lockfile check against its pnpm-workspace.yaml (the
+#                shared ccc config: overrides, catalogs) and package.json, one case
+#                per app (the install step of CI's test_wax_wasm_examples and
+#                test_wax_wasm_signature_extension, without fetching packages)
 #
 # Suites reach nothing but the stack's sccache relay (.aidev/compiler-cache.sh),
 # as offline as --network none otherwise. The Playwright projects get the responses of
@@ -74,7 +79,7 @@ steps=()
 projects=()
 for a in "$@"; do
     case "$a" in
-        include-refs|proto|wasm|tsc|bundle|npm-pack|proto-pattern|build-tests|tests) steps+=("$a") ;;
+        include-refs|example-lockfiles|proto|wasm|tsc|bundle|npm-pack|proto-pattern|build-tests|tests) steps+=("$a") ;;
         *)
             known=0
             for p in "${OFFLINE_PROJECTS[@]}" "${UNMAPPED_OFFLINE_PROJECTS[@]}"; do [ "$a" = "$p" ] && known=1; done
@@ -151,6 +156,27 @@ include_refs() {
     done
 }
 
+# `pnpm install --frozen-lockfile --lockfile-only` runs pnpm's whole up-to-date
+# check of the lockfile (ERR_PNPM_LOCKFILE_CONFIG_MISMATCH for overrides and
+# catalogs, ERR_PNPM_OUTDATED_LOCKFILE for the importers) and then neither
+# resolves, fetches nor links anything, so it needs no registry. It runs in the
+# app with the app's `packageManager` pnpm, as CI's install does (the image's
+# corepack has it): the ts/ one, 10.0.0, does not resolve the `catalog:`
+# overrides of the shared config and so reports every lockfile as mismatched.
+example_lockfiles() {
+    local dir app log t0 rc
+    for dir in examples/ts/*/; do
+        [ -f "$dir/pnpm-lock.yaml" ] || continue
+        app="$(basename "$dir")" t0=$SECONDS rc=0
+        log="$out/example-lockfile-$app.log"
+        echo "== example-lockfile $app" >&2
+        (cd "$dir" && pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts) \
+            > "$log" 2>&1 < /dev/null || rc=$?
+        record "example-lockfile $app" "$rc" "$t0" "$log" \
+            "$(grep -o -m1 'ERR_PNPM_[A-Z_]*.*' "$log")"
+    done
+}
+
 wasm_build() {
     local build_dir=ts/wasm/build_wasm
     # A build dir configured by the former git fallback keeps its
@@ -204,6 +230,7 @@ playwright_tests() {
 for s in "${steps[@]}"; do
     case "$s" in
         include-refs) include_refs ;;
+        example-lockfiles) example_lockfiles ;;
         proto) step proto bash -c 'cd ts && rm -rf wasm/dist && ./scripts/compile_proto_ts.sh' ;;
         wasm) step wasm wasm_build ;;
         tsc) step tsc bash -c 'cd ts && pnpm exec tsc' ;;

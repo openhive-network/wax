@@ -5,6 +5,7 @@
 !ts/pnpm-lock.yaml
 !ts/npm-common-config/pnpm-config/pnpm-workspace.yaml
 !ts/npm-common-config/pnpm-config/.npmrc
+!examples/ts/*/package.json
 !ts/npm-common-config/scripts/python/python-test-tools-constraints.py
 !ts/npm-common-config/scripts/python/registry_auth.py
 !rust/Cargo.toml
