@@ -50,6 +50,17 @@ environment:
     - "ts/pnpm-lock.yaml"
     - "ts/pnpm-workspace.yaml"
     - "ts/.npmrc"
+    - "examples/ts/html/package.json#packageManager"
+    - "examples/ts/memory-used/package.json#packageManager"
+    - "examples/ts/nextjs-app/package.json#packageManager"
+    - "examples/ts/node-app/package.json#packageManager"
+    - "examples/ts/nuxt-app/package.json#packageManager"
+    - "examples/ts/react-router-ssr/package.json#packageManager"
+    - "examples/ts/react-vite/package.json#packageManager"
+    - "examples/ts/signature-extension/package.json#packageManager"
+    - "examples/ts/signers-external/package.json#packageManager"
+    - "examples/ts/vue-vite/package.json#packageManager"
+    - "examples/ts/vue-webpack/package.json#packageManager"
     - "ts/npm-common-config/scripts/python/python-test-tools-constraints.py"
     - "ts/npm-common-config/scripts/python/registry_auth.py"
     - "rust/Cargo.lock"
@@ -96,7 +107,8 @@ sandbox:
 # (slots reach nothing but the sccache relay; API calls are answered from recorded responses). There is no linter and no coverage tool in
 # ts/, so `static` is the typecheck plus the protobuf pattern check and
 # `coverage` runs the tests. The ts suite of full, baseline and canary also checks
-# the include refs against the submodules and the packed file list, as CI does.
+# the include refs against the submodules, the packed file list and the frozen
+# lockfiles of the example apps, as CI does.
 # full, baseline and canary also bind the Rust suite
 # (.aidev/run-rust.sh), the Python suite (.aidev/run-python.sh) and the python314
 # suite (run-python.sh on Python 3.14 with CI's pre-commit hooks), blocking like ts,
@@ -133,7 +145,7 @@ verification:
     suites:
       - name: ts
         adapter: command
-        args: [".aidev/run-checks.sh", "full", "include-refs", "proto", "wasm", "tsc", "bundle", "npm-pack", "proto-pattern", "build-tests", "tests"]
+        args: [".aidev/run-checks.sh", "full", "include-refs", "example-lockfiles", "proto", "wasm", "tsc", "bundle", "npm-pack", "proto-pattern", "build-tests", "tests"]
         artifacts: ["test-results/aidev-full/"]
         reports: ["test-results/aidev-full/sccache.tsv", "test-results/aidev-full/sccache-stats.log"]
       - name: rust
@@ -161,7 +173,7 @@ verification:
     suites:
       - name: ts
         adapter: command
-        args: [".aidev/run-checks.sh", "baseline", "include-refs", "proto", "wasm", "tsc", "bundle", "npm-pack", "build-tests", "tests"]
+        args: [".aidev/run-checks.sh", "baseline", "include-refs", "example-lockfiles", "proto", "wasm", "tsc", "bundle", "npm-pack", "build-tests", "tests"]
         artifacts: ["test-results/aidev-baseline/"]
         reports: ["test-results/aidev-baseline/sccache.tsv", "test-results/aidev-baseline/sccache-stats.log"]
       - name: rust
@@ -189,7 +201,7 @@ verification:
     suites:
       - name: ts
         adapter: command
-        args: [".aidev/run-checks.sh", "canary", "include-refs", "proto", "wasm", "tsc", "bundle", "npm-pack", "proto-pattern", "build-tests", "tests"]
+        args: [".aidev/run-checks.sh", "canary", "include-refs", "example-lockfiles", "proto", "wasm", "tsc", "bundle", "npm-pack", "proto-pattern", "build-tests", "tests"]
         artifacts: ["test-results/aidev-canary/"]
         reports: ["test-results/aidev-canary/sccache.tsv", "test-results/aidev-canary/sccache-stats.log"]
       - name: rust

@@ -20,8 +20,8 @@ Every suite runs in one image that AIDEV builds itself (see
 `.aidev/run-checks.sh <suite> <step>... [<project>...]` runs the named steps and writes
 `test-results/aidev-<suite>/junit.xml`, one test case per step with the step's log tail
 as the failure body. `tests` adds `playwright-junit.xml` beside it, one case per test.
-A step after a failed one is reported as skipped, except after `include-refs`, which no
-step needs.
+A step after a failed one is reported as skipped, except after `include-refs` and
+`example-lockfiles`, which no step needs.
 
 A `<project>` is a name in `OFFLINE_PROJECTS` or `UNMAPPED_OFFLINE_PROJECTS`. Naming any
 restricts `tests` to those Playwright projects; naming none runs both lists. The other
@@ -39,12 +39,13 @@ neither a step nor an offline project exits 2 before anything runs.
 | `build-tests` | `pnpm run build:test` | `wax_wasm_build_tests` |
 | `tests` | Playwright, the projects in `OFFLINE_PROJECTS` and `UNMAPPED_OFFLINE_PROJECTS` (or the named ones) | `test_wax_wasm` |
 | `include-refs` | each submodule of `INCLUDE_REFS` (`hive` against `hive/hive`, `ts/npm-common-config` against `hive/common-ci-configuration`) is committed at the `ref:` of that project's `include:` in `.gitlab-ci.yml`, one case per submodule (`include-ref <path>`) naming both commits. Reads the gitlink and `.gitlab-ci.yml` of `HEAD` (not the submodule's checkout), and the ref on the line after `project:`, as ccc's `verify_submodule_ref.sh` does. Needs no other step: a failure skips none after it | `verify_include_refs` |
+| `example-lockfiles` | the `pnpm-lock.yaml` of each app under `examples/ts` is current for its `package.json` and its `pnpm-workspace.yaml` (the shared `ts/npm-common-config/pnpm-config/pnpm-workspace.yaml`: `overrides`, `catalogs`), one case per app (`example-lockfile <app>`) naming pnpm's error. Runs `pnpm install --frozen-lockfile --lockfile-only --offline` in the app with the app's `packageManager` pnpm, which checks the lockfile as the frozen install does and fetches nothing. A ccc bump that changes the shared config needs the apps' lockfiles regenerated (`pnpm install --lockfile-only` in each app, with network) in the same commit. Needs no other step: a failure skips none after it | the frozen install of `test_wax_wasm_examples` and `test_wax_wasm_signature_extension` |
 
 | Slot | Suite `ts` (`run-checks.sh <slot>`, blocking) | Suite `rust` (`run-rust.sh <slot>-rust`, blocking) | Suite `python` (`run-python.sh <slot>-python`, blocking) | Suite `python314` (`run-python.sh <slot>-python314 --python 3.14 --pre-commit`, blocking) |
 |---|---|---|---|---|
 | quick | proto wasm tsc bundle build-tests tests, the twelve `OFFLINE_PROJECTS` | — | — | — |
-| baseline | include-refs proto wasm tsc bundle npm-pack build-tests tests | `detailed` tests, change-scoped | wheel, pytest suites, pattern, example on 3.12, change-scoped | the same on 3.14, then the pre-commit hooks, change-scoped |
-| full, canary | include-refs proto wasm tsc bundle npm-pack proto-pattern build-tests tests | `detailed` tests, change-scoped | wheel, pytest suites, pattern, example on 3.12, change-scoped | the same on 3.14, then the pre-commit hooks, change-scoped |
+| baseline | include-refs example-lockfiles proto wasm tsc bundle npm-pack build-tests tests | `detailed` tests, change-scoped | wheel, pytest suites, pattern, example on 3.12, change-scoped | the same on 3.14, then the pre-commit hooks, change-scoped |
+| full, canary | include-refs example-lockfiles proto wasm tsc bundle npm-pack proto-pattern build-tests tests | `detailed` tests, change-scoped | wheel, pytest suites, pattern, example on 3.12, change-scoped | the same on 3.14, then the pre-commit hooks, change-scoped |
 | coverage | proto wasm tsc bundle build-tests tests | — | — | — |
 | static | proto wasm tsc proto-pattern | — | — | — |
 | system | proto wasm tsc bundle | — | — | — |
@@ -441,6 +442,7 @@ native toolchains are what the Dockerfile adds:
 | What | For |
 |---|---|
 | a pnpm store filled with `pnpm fetch` of `ts/pnpm-lock.yaml`, and the `packageManager` pnpm through corepack; `pnpm-deps.sh` installs `ts/node_modules` offline from it | `ts`, and the replay server of `python` |
+| the `packageManager` pnpm of each app under `examples/ts` in corepack's cache, `ts/`'s staying the default (a new app's `package.json` goes into `environment.inputs` as `#packageManager`) | `ts` (`example-lockfiles`) |
 | static Boost built by `python/wax/scripts/prepare_boost.sh` as CI's `ci-base-image` builds it (`/wax_boost_root`, `WAX_BOOST_ROOT`), static OpenSSL, zlib and bzip2 | `rust`, `python` |
 | rustup's stable toolchain, the crates of both `Cargo.lock` files, the `hiveio-beekeeper` crate | `rust` |
 | CPython 3.12 (python-build-standalone), Poetry and the two Python venvs | `python` |
