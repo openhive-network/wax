@@ -2,7 +2,7 @@ import { test } from "./assets/fixture";
 import { BrowserContext, expect, Page } from "@playwright/test";
 
 const configureUserAccount = async (page: Page, accountName: string, privateKey: string): Promise<void> => {
-    const useButton = page.getByTestId('add-by-keys-button');
+    const useButton = page.getByTestId('menu-settings-button-menu/accounts/add-account');
     await useButton.waitFor();
     await useButton.click();
     const usernameInput = page.getByTestId('input-username');
@@ -75,6 +75,10 @@ test.describe('Signature extension tests', () => {
     await checkbox.click();
 
     await page.getByTestId('signup-button').click();
+
+    /// Keychain asks for the display mode after the signup: the popup mode keeps it rendering in the popup.html page driven here
+    await page.getByTestId('display-mode-toggle-popup').click();
+    await page.getByRole('button', { name: 'Next' }).click();
     }
 
     await page.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: 'load' });
@@ -127,7 +131,7 @@ test.describe('Signature extension tests', () => {
 
     /// select tested account for current use to avoid transaction signing
     await page.getByTestId('selected-account-name').click();
-    await page.getByRole('button', { name: testedAccountAuthorityData.accountName }).click();
+    await page.getByTestId(`account-selector-hive-account-${testedAccountAuthorityData.accountName}`).click();
 
     //await page.pause();
 

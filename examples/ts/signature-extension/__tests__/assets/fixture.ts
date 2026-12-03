@@ -5,6 +5,10 @@ import { fileURLToPath } from "url";
 import { type TTestAccountAuthorityData, prepareTestingEnvironemnt } from "../../common-data"; 
 import { _ } from "@hiveio/wax";
 
+type TExtensionServiceWorkerGlobal = {
+  chrome: { storage: { local: { set(items: Record<string, unknown>): Promise<void> } } }
+};
+
 export const test = base.extend<{
   context: BrowserContext,
   extensionId: string
@@ -25,6 +29,21 @@ export const test = base.extend<{
     let [background] = context.serviceWorkers();
     if (!background)
       background = await context.waitForEvent('serviceworker');
+
+    /**
+     * Keychain preferences which can't be set through its UI in this test, stored before any extension page is opened:
+     * - while OPEN_SIDE_PANEL_BY_DEFAULT is unset (it defaults to true), Keychain treats a page loaded from popup.html as its
+     *   toolbar popup, moves itself to the side panel or a detached tab and closes that page - the one the test drives,
+     * - the "add an EVM account" guided tour starts as soon as a Hive account is added and blocks the account selector
+     *   until an EVM account is created, so it is stored as dismissed.
+     */
+    await background.evaluate(async () => {
+      const { chrome } = globalThis as unknown as TExtensionServiceWorkerGlobal;
+      await chrome.storage.local.set({
+        OPEN_SIDE_PANEL_BY_DEFAULT: false,
+        GUIDED_TOURS: { add_evm_account: { status: 'dismissed', currentStep: 0 } }
+      });
+    });
 
     const extensionId = background.url().split('/')[2];
     await use(extensionId);
