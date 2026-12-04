@@ -37,6 +37,10 @@ add_compile_definitions(HIVE_PROTOCOL_SKIP_VOPS)
 include( ${HIVE_ROOT_PATH}/cmake/hive_targets.cmake )
 include( ${CMAKE_CURRENT_SOURCE_DIR}/wasm_project.cmake )
 
+# hive's root CMakeLists.txt, which wax does not include, sets these for its libraries; wax links them statically.
+set( HIVE_LIBRARY_TYPE STATIC )
+set( HIVE_FC_CORE_LIBRARY fc_core )
+
 set( GENERATED_ASSERT_ID_DIR ${CMAKE_CURRENT_BINARY_DIR}/protocol )
 add_subdirectory( ${HIVE_ROOT_PATH}/libraries/schema build_schema_minimal )
 add_subdirectory( ${HIVE_ROOT_PATH}/libraries/protocol build_protocol_minimal )

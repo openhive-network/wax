@@ -29,6 +29,10 @@ endif()
 
 include(hive_targets)
 
+# hive's root CMakeLists.txt, which wax does not include, sets these for its libraries; wax links them statically.
+set(HIVE_LIBRARY_TYPE STATIC)
+set(HIVE_FC_CORE_LIBRARY fc_core)
+
 set(BOOST_COMPONENTS
   chrono
   context
