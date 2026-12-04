@@ -948,7 +948,8 @@ build_python_docs:
 # each one publishes all of it: public/ starts from the gitlab-pages cache, takes
 # this pipeline's Python docs, and the TypeScript release docs of release_docs (its
 # artifact downloaded over the cache in a tag pipeline, else the newest tag's one).
-# default/ missing from the cache is taken from the default branch's deployment.
+# default/ missing from the cache is taken from the default branch's deployment: the
+# newest successful one, in its newest 50 pipelines, whose artifact has not expired.
 # It never publishes a site without either: a failed download fails the job.
 deploy_python_docs:
   pages: true
@@ -972,14 +973,24 @@ deploy_python_docs:
   - mv $DOCS_BUILD_TARGET_DIR/* $PAGES_CONTENT_PATH
   - echo "/ /${GITLAB_PAGES_DEFAULT_BRANCH_PATH} 302" > ${PAGES_BASE_DIR}/_redirects    # redirect gitlab pages url like https://wax-cb93b7.pages.syncad.com/ to https://wax-cb93b7.pages.syncad.com/default/
   - |
-    # fetch_public <ref> <job>: sets http_status; on 200 the job's latest `public` artifact on <ref> is in previous-site/public
-    fetch_public() {
+    project_api="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"
+    url_encode() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
+    # fetch_artifact <path>: sets http_status; on 200 the `public` artifact served at <path> of the project API is in previous-site/public
+    fetch_artifact() {
       rm -rf previous-site previous-site.zip
-      encoded_ref="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1")"
       http_status="$(curl --silent --show-error --location --output previous-site.zip --write-out '%{http_code}' \
-        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/jobs/artifacts/${encoded_ref}/download?job=$2")"
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" "${project_api}/$1")"
       if [ "${http_status}" = 200 ]; then python3 -m zipfile -e previous-site.zip previous-site; fi
+    }
+    # fetch_public <ref> <job>: fetch_artifact of the job's artifact in the latest successful pipeline of <ref>
+    fetch_public() {
+      fetch_artifact "jobs/artifacts/$(url_encode "$1")/download?job=$2"
+    }
+    # list_ids <path> [<name>]: the ids of the entries (only those named <name>, if given) of the JSON list at <path>
+    # of the project API. Asked anonymously: the project is public, and its listings do not take CI_JOB_TOKEN
+    list_ids() {
+      curl --silent --show-error --fail "${project_api}/$1" \
+        | python3 -c 'import json, sys; print(*(e["id"] for e in json.load(sys.stdin) if sys.argv[1:] in ([], [e["name"]])))' "${@:2}"
     }
   - |
     if [ -n "${CI_COMMIT_TAG:-}" ] && [ "$(head -n 1 "${PAGES_BASE_DIR}/versions.txt" 2>/dev/null)" = "${CI_COMMIT_TAG}" ]; then
@@ -1005,13 +1016,46 @@ deploy_python_docs:
     if [ -f "${PAGES_BASE_DIR}/index.html" ]; then mv "${PAGES_BASE_DIR}/index.html" "${PAGES_BASE_DIR}/releases.html"; fi
   - |
     if [ ! -f "${PAGES_BASE_DIR}/${GITLAB_PAGES_DEFAULT_BRANCH_PATH}index.html" ]; then
+      default_docs="previous-site/public/${GITLAB_PAGES_DEFAULT_BRANCH_PATH}"
+      restored_from="the ${CI_JOB_NAME} artifact of the latest successful pipeline of ${CI_DEFAULT_BRANCH}"
       fetch_public "${CI_DEFAULT_BRANCH}" "${CI_JOB_NAME}"
-      if [ "${http_status}" != 200 ] || [ ! -f "previous-site/public/${GITLAB_PAGES_DEFAULT_BRANCH_PATH}index.html" ]; then
-        echo "No ${GITLAB_PAGES_DEFAULT_BRANCH_PATH} Python docs in the cache nor in the ${CI_JOB_NAME} artifact of ${CI_DEFAULT_BRANCH} (HTTP ${http_status}): not publishing a site without them" >&2
-        exit 1
+      if [ "${http_status}" != 200 ] || [ ! -f "${default_docs}index.html" ]; then
+        # A red job of another name keeps a pipeline from serving there: take the newest successful
+        # job of this name, in the newest pipelines of the branch, whose artifact has not expired
+        restored_from=""
+        pipeline_ids="$(list_ids "pipelines?ref=$(url_encode "${CI_DEFAULT_BRANCH}")&per_page=50")" || {
+          echo "Cannot list the pipelines of ${CI_DEFAULT_BRANCH}: not publishing a site without the ${GITLAB_PAGES_DEFAULT_BRANCH_PATH} Python docs" >&2
+          exit 1
+        }
+        for pipeline_id in ${pipeline_ids}; do
+          job_ids="$(list_ids "pipelines/${pipeline_id}/jobs?scope%5B%5D=success&per_page=100" "${CI_JOB_NAME}")" || {
+            echo "Cannot list the jobs of pipeline ${pipeline_id}: not publishing a site without the ${GITLAB_PAGES_DEFAULT_BRANCH_PATH} Python docs" >&2
+            exit 1
+          }
+          for job_id in ${job_ids}; do
+            fetch_artifact "jobs/${job_id}/artifacts"
+            case "${http_status}" in
+              200)
+                if [ -f "${default_docs}index.html" ]; then
+                  restored_from="the artifact of ${CI_JOB_NAME} job ${job_id} (pipeline ${pipeline_id} of ${CI_DEFAULT_BRANCH})"
+                  break 2
+                fi
+                ;;
+              404) ;;
+              *)
+                echo "Cannot fetch the artifact of ${CI_JOB_NAME} job ${job_id} of ${CI_DEFAULT_BRANCH} (HTTP ${http_status}): not publishing a site without the ${GITLAB_PAGES_DEFAULT_BRANCH_PATH} Python docs" >&2
+                exit 1
+                ;;
+            esac
+          done
+        done
+        if [ -z "${restored_from}" ]; then
+          echo "No ${GITLAB_PAGES_DEFAULT_BRANCH_PATH} Python docs in the cache nor in an unexpired ${CI_JOB_NAME} artifact of the newest 50 pipelines of ${CI_DEFAULT_BRANCH}: not publishing a site without them" >&2
+          exit 1
+        fi
       fi
-      cp -a "previous-site/public/${GITLAB_PAGES_DEFAULT_BRANCH_PATH}" "${PAGES_BASE_DIR}/"
-      echo "${GITLAB_PAGES_DEFAULT_BRANCH_PATH} Python docs restored from the ${CI_JOB_NAME} artifact of ${CI_DEFAULT_BRANCH}"
+      cp -a "${default_docs}" "${PAGES_BASE_DIR}/"
+      echo "${GITLAB_PAGES_DEFAULT_BRANCH_PATH} Python docs restored from ${restored_from}"
     fi
     rm -rf previous-site previous-site.zip
   - echo "Documentation will be available at ${PAGES_URL} or through Operate/Environments
