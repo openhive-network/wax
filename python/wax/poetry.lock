@@ -827,13 +827,13 @@ reference = "gitlab-hive"
 
 [[package]]
 name = "hiveio-beekeepy"
-version = "1.28.6.dev20261204110707"
+version = "1.28.6.post20261204184836"
 description = "Python interface for Beekeeper, the Hive wallet daemon: key management and transaction signing."
 optional = false
 python-versions = ">=3.12,<4"
 groups = ["main"]
 files = [
-    {file = "hiveio_beekeepy-1.28.6.dev20261204110707-py3-none-any.whl", hash = "sha256:8e23ea4a8696e55b989ec2c2f01192cb5f91538138a6f1015ef391cdcf45522b"},
+    {file = "hiveio_beekeepy-1.28.6.post20261204184836-py3-none-any.whl", hash = "sha256:a218ccd3977a1b470514225f455de94cd4b2cc9923c606474d4eec2533253f1b"},
 ]
 
 [package.dependencies]
@@ -2452,4 +2452,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<4"
-content-hash = "56e68f3d212d4e3efabb7997c5ec11ef5407aa303949460e9205a1d6aa6216b1"
+content-hash = "4b13ab98c4dfdf81e56d5a3f3ae6e804f618eb2e9d9a7b268d4c15bb4d320cc7"
