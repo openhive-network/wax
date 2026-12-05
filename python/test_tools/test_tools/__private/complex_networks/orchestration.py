@@ -28,12 +28,16 @@ class NodesPreparer:
         pass
 
 
-def get_relative_time_offset_from_timestamp(timestamp: datetime.datetime) -> OffsetTimeControl:
+def _offset_time_control_starting_at(timestamp: datetime.datetime) -> OffsetTimeControl:
     now = tt.Time.now(serialize=False)
     assert isinstance(now, datetime.datetime)
     delta = now - timestamp
-    delta += tt.Time.seconds(5)  # Node starting and entering live mode takes some time to complete
     return OffsetTimeControl(offset=f"{-delta.total_seconds():+.3f}s")  # a timestamp in the future gives "+N"
+
+
+def get_relative_time_offset_from_timestamp(timestamp: datetime.datetime) -> OffsetTimeControl:
+    # Node starting and entering live mode takes some time to complete
+    return _offset_time_control_starting_at(timestamp - tt.Time.seconds(5))
 
 
 def init_network(  # noqa: C901
@@ -129,7 +133,9 @@ def modify_time_offset(old_iso_date: datetime.datetime, offset_in_seconds: int) 
     new_iso_date = old_iso_date - tt.Time.seconds(offset_in_seconds)
     tt.logger.info(f"old date: {old_iso_date} new date(after time offset): {new_iso_date}")
 
-    return get_relative_time_offset_from_timestamp(new_iso_date)
+    # No start-up lead here: hived refuses a head block more than 5 s ahead of its clock, so any lead
+    # on top of the offset would stop the node with "time travel detected".
+    return _offset_time_control_starting_at(new_iso_date)
 
 
 def run_networks(
