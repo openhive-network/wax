@@ -1,3 +1,4 @@
+# private-test-exempt: modify_time_offset is an internal implementation detail of the offset path and is not exported from test_tools.complex_networks; promoting it would widen the public surface for a function used only by this test
 from __future__ import annotations
 
 import pytest
