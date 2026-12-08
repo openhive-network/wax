@@ -567,17 +567,17 @@ hyperframe = ">=6.1,<7"
 
 [[package]]
 name = "hiveio-api"
-version = "1.28.10.post20261203094451"
+version = "1.28.10.dev20261208123033"
 description = "Hive JSON-RPC API client package with lazy-loaded submodules for all Hive APIs"
 optional = false
 python-versions = ">=3.12,<4"
 groups = ["main"]
 files = [
-    {file = "hiveio_api-1.28.10.post20261203094451-py3-none-any.whl", hash = "sha256:8870b6d9b4d201df9dec3c0b97f3774d85e07a4f30cd4e5eb9d18fb4699d8358"},
+    {file = "hiveio_api-1.28.10.dev20261208123033-py3-none-any.whl", hash = "sha256:708b43cac801d5149dc632824784306aae0795953294a9747274d27236fe79a5"},
 ]
 
 [package.dependencies]
-hiveio-api-client = ">=1.7.1.post20261105045512,<2"
+hiveio-api-client = "1.7.1.dev20261208122344+unstable"
 msgspec = ">=0.20.0,<0.21.0"
 
 [package.source]
@@ -587,13 +587,13 @@ reference = "gitlab-hive"
 
 [[package]]
 name = "hiveio-api-client"
-version = "1.7.1.post20261105045512"
+version = "1.7.1.dev20261208122344+unstable"
 description = "Runtime of generated Hive API clients - base classes of APIs and an HTTP transport"
 optional = false
 python-versions = ">=3.12,<4"
 groups = ["main"]
 files = [
-    {file = "hiveio_api_client-1.7.1.post20261105045512-py3-none-any.whl", hash = "sha256:3b6e6cef38dc88287c22db80c253cafa0bbf0ef3b19ae4c237b2d35290d06414"},
+    {file = "hiveio_api_client-1.7.1.dev20261208122344+unstable-py3-none-any.whl", hash = "sha256:455b38df0ab53239f463b238d995acf2ad0b7d27062af27203df63b53907ba56"},
 ]
 
 [package.dependencies]
@@ -606,19 +606,19 @@ reference = "gitlab-hive"
 
 [[package]]
 name = "hiveio-beekeepy"
-version = "1.28.6.post20261204184836"
+version = "1.28.6.dev20261208124250"
 description = "Python interface for Beekeeper, the Hive wallet daemon: key management and transaction signing."
 optional = false
 python-versions = ">=3.12,<4"
 groups = ["main"]
 files = [
-    {file = "hiveio_beekeepy-1.28.6.post20261204184836-py3-none-any.whl", hash = "sha256:a218ccd3977a1b470514225f455de94cd4b2cc9923c606474d4eec2533253f1b"},
+    {file = "hiveio_beekeepy-1.28.6.dev20261208124250-py3-none-any.whl", hash = "sha256:4693b50f3532618368398c994cb61459976863bda0238cc973d5438384e38320"},
 ]
 
 [package.dependencies]
 aiohttp = ">=3.11.15,<4.0.0"
-hiveio-api = ">=1.28.8rc3.post20261105084949,<1.28.10.post99999999999999"
-hiveio-api-client = ">=1.7.1.post20261105045512,<2"
+hiveio-api = "1.28.10.dev20261208123033"
+hiveio-api-client = "1.7.1.dev20261208122344+unstable"
 loguru = ">=0.7.2,<0.8.0"
 msgspec = ">=0.20.0,<0.21.0"
 psutil = ">=7.0.0,<8.0.0"
@@ -641,8 +641,8 @@ files = []
 develop = true
 
 [package.dependencies]
-hiveio-api = "1.28.10.post20261203094451"
-hiveio-beekeepy = "1.28.6.post20261204184836"
+hiveio-api = "1.28.10.dev20261208123033"
+hiveio-beekeepy = "1.28.6.dev20261208124250"
 httpx = {version = "^0.28.0", extras = ["http2"]}
 loguru = "^0.7.2"
 protobuf = "^6.33.0"
@@ -1790,4 +1790,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<4"
-content-hash = "89abad3dca63716e7dea239df4a81a4efa3a6ad86cfae7503da02d5ce546ea4c"
+content-hash = "4792e7a71cd6d592e8565ad3e082b745c3bf6a29d29d7566b735f80466f9612c"
