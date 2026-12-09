@@ -153,21 +153,21 @@ verification:
         args: [".aidev/run-rust.sh", "full-rust"]
         select: [".aidev/select-suite.sh", "rust"]
         artifacts: ["test-results/aidev-full-rust/"]
-        reports: ["test-results/aidev-full-rust/sccache.tsv", "test-results/aidev-full-rust/sccache-stats.log"]
+        reports: ["test-results/aidev-full-rust/sccache.tsv", "test-results/aidev-full-rust/sccache-stats.log", {path: "test-results/aidev-full-rust/rust/cases.tsv", format: step-log}, {path: "test-results/aidev-full-rust/rust/libtest.json", format: libtest-json}]
         timeout: 1200
       - name: python
         adapter: command
         args: [".aidev/run-python.sh", "full-python"]
         select: [".aidev/select-suite.sh", "python"]
         artifacts: ["test-results/aidev-full-python/"]
-        reports: ["test-results/aidev-full-python/sccache.tsv", "test-results/aidev-full-python/sccache-stats.log"]
+        reports: ["test-results/aidev-full-python/sccache.tsv", "test-results/aidev-full-python/sccache-stats.log", {path: "test-results/aidev-full-python/python/cases.tsv", format: step-log}]
         timeout: 1200
       - name: python314
         adapter: command
         args: [".aidev/run-python.sh", "full-python314", "--python", "3.14", "--pre-commit"]
         select: [".aidev/select-suite.sh", "python314"]
         artifacts: ["test-results/aidev-full-python314/"]
-        reports: ["test-results/aidev-full-python314/sccache.tsv", "test-results/aidev-full-python314/sccache-stats.log"]
+        reports: ["test-results/aidev-full-python314/sccache.tsv", "test-results/aidev-full-python314/sccache-stats.log", {path: "test-results/aidev-full-python314/python/cases.tsv", format: step-log}]
         timeout: 1200
   baseline:
     suites:
