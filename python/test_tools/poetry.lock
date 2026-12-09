@@ -567,13 +567,13 @@ hyperframe = ">=6.1,<7"
 
 [[package]]
 name = "hiveio-api"
-version = "1.28.10.post20261203094451"
+version = "1.28.10"
 description = "Hive JSON-RPC API client package with lazy-loaded submodules for all Hive APIs"
 optional = false
 python-versions = ">=3.12,<4"
 groups = ["main"]
 files = [
-    {file = "hiveio_api-1.28.10.post20261203094451-py3-none-any.whl", hash = "sha256:8870b6d9b4d201df9dec3c0b97f3774d85e07a4f30cd4e5eb9d18fb4699d8358"},
+    {file = "hiveio_api-1.28.10-py3-none-any.whl", hash = "sha256:594de504796dcaf52e35cb86b4a23bda0c2466fb8f445ed14478e5cfb8efff52"},
 ]
 
 [package.dependencies]
@@ -606,13 +606,13 @@ reference = "gitlab-hive"
 
 [[package]]
 name = "hiveio-beekeepy"
-version = "1.28.6.post20261204184836"
+version = "1.28.10rc0"
 description = "Python interface for Beekeeper, the Hive wallet daemon: key management and transaction signing."
 optional = false
 python-versions = ">=3.12,<4"
 groups = ["main"]
 files = [
-    {file = "hiveio_beekeepy-1.28.6.post20261204184836-py3-none-any.whl", hash = "sha256:a218ccd3977a1b470514225f455de94cd4b2cc9923c606474d4eec2533253f1b"},
+    {file = "hiveio_beekeepy-1.28.10rc0-py3-none-any.whl", hash = "sha256:ac3e6e98249d16d2718af1072012222e355abc537fd6ab42c3bce1c76ce8a7e2"},
 ]
 
 [package.dependencies]
@@ -632,7 +632,7 @@ reference = "gitlab-hive"
 
 [[package]]
 name = "hiveio-wax"
-version = "0.0.0"
+version = "1.28.10rc0.dev20261209135127+dirty"
 description = ""
 optional = false
 python-versions = ">=3.12,<4"
@@ -641,8 +641,8 @@ files = []
 develop = true
 
 [package.dependencies]
-hiveio-api = "1.28.10.post20261203094451"
-hiveio-beekeepy = "1.28.6.post20261204184836"
+hiveio-api = "1.28.10"
+hiveio-beekeepy = ">=1.28.10rc0,<1.28.11"
 httpx = {version = "^0.28.0", extras = ["http2"]}
 loguru = "^0.7.2"
 protobuf = "^6.33.0"
@@ -1790,4 +1790,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<4"
-content-hash = "89abad3dca63716e7dea239df4a81a4efa3a6ad86cfae7503da02d5ce546ea4c"
+content-hash = "42372f49c03ea27aeb66ae56b33ad7ec7aba313dff77e52f6363b7e2d8982d89"
