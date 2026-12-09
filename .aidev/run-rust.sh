@@ -122,6 +122,47 @@ fs.appendFileSync(CASES, rows.map((r) => r.join("\t") + "\n").join(""));
 ' < /dev/null
 }
 
+# Reruns the tests with ARGS in libtest's JSON event format (unstable on stable
+# rustc, hence RUSTC_BOOTSTRAP) into $logs/libtest.json, one event per line, for
+# comparison with the text run. Never fails: a run libtest refused or that could
+# not start leaves no libtest.json and one line on stderr saying why.
+libtest_json() {
+    local json="$logs/libtest.json" err="$logs/libtest.stderr.log" rc=0 runner
+    # RUSTC_BOOTSTRAP goes to the test binary only, through cargo's runner:
+    # proc-macro2, anyhow and thiserror rebuild when cargo sees it (41 s here,
+    # and as long again for the next cargo call without it).
+    runner="CARGO_TARGET_$(rustc -vV | sed -n 's/^host: //p' | tr '[:lower:]-' '[:upper:]_')_RUNNER"
+    (cd rust && env "$runner=env RUSTC_BOOTSTRAP=1" bash test.sh --in-container release --test detailed -- \
+        "$@" -Z unstable-options --format json) > "$json.raw" 2> "$err" < /dev/null || rc=$?
+    # fetch_beekeeper.sh shares test.sh's stdout; keep its lines out of the stream.
+    grep -E '^\{' "$json.raw" > "$json"
+    grep -vE '^\{' "$json.raw" >> "$err"
+    rm -f "$json.raw"
+    if ! grep -qE '^\{ *"type": *"suite", *"event": *"started"' "$json"; then
+        local reason
+        reason="$(grep -m1 -E '^error' "$err")"
+        rm -f "$json"
+        echo "libtest-json: no report, cargo test exited ${rc}: ${reason:-see $err}" >&2
+        return 0
+    fi
+    JSON="$json" LOG="$logs/tests.log" node -e '
+const fs = require("fs");
+const json = { ok: 0, failed: 0, ignored: 0 };
+for (const line of fs.readFileSync(process.env.JSON, "utf8").split("\n")) {
+  if (!line) continue;
+  const e = JSON.parse(line);
+  if (e.type === "test" && e.event in json) json[e.event]++;
+}
+const text = { passed: 0, failed: 0, ignored: 0 };
+const log = fs.readFileSync(process.env.LOG, "utf8").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+for (const m of log.matchAll(/^test result: \S+\. (\d+) passed; (\d+) failed; (\d+) ignored;/gm)) {
+  text.passed += +m[1]; text.failed += +m[2]; text.ignored += +m[3];
+}
+console.error(`libtest-json: ${json.ok} ok, ${json.failed} failed, ${json.ignored} ignored, ` +
+  `text run: ${text.passed} passed, ${text.failed} failed, ${text.ignored} ignored`);
+' < /dev/null || echo "libtest-json: could not count $json" >&2
+}
+
 rust_tests() {
     local rc=0 args=(--exact)
     for t in "${LIVE_CHAIN_TESTS[@]}"; do args+=(--skip "$t"); done
@@ -129,6 +170,7 @@ rust_tests() {
         > "$logs/tests.log" 2>&1 < /dev/null || rc=$?
     mkdir -p "$logs/failures"
     libtest_cases "$logs/tests.log" "$cases" "$logs/failures" || return 1
+    libtest_json "${args[@]}"
     # A renamed or removed test would otherwise leave an entry that skips nothing.
     (cd rust && bash test.sh --in-container release --test detailed -- --list --format terse) \
         > "$logs/list.log" 2>&1 < /dev/null || rc=1

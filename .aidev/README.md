@@ -148,6 +148,15 @@ in `ts` does, so a change under `rust/` must pass it.
 detailed`. It writes `test-results/aidev-<suite>/rust-junit.xml` with a `build` case, one
 case per test (a failure's captured output as its body) and the tests in
 `LIVE_CHAIN_TESTS` as skipped cases; logs go to `test-results/aidev-<suite>/rust/`.
+After that text run, which alone decides the exit code, the same tests run once more with
+the same arguments in libtest's JSON event format into `rust/libtest.json` (one event per
+line; lines that are not JSON, such as `fetch_beekeeper.sh`'s, go to
+`rust/libtest.stderr.log`). The format is unstable, so `RUSTC_BOOTSTRAP=1` reaches the
+test binary only, through cargo's `CARGO_TARGET_<host>_RUNNER`: set for the whole cargo
+call it rebuilds proc-macro2, anyhow and thiserror and their dependents (about 41 s, and
+again on the next call without it). One line on standard error compares its ok, failed
+and ignored counts with the text run's. When the JSON run cannot start or libtest refuses
+it, no `libtest.json` is left and one line on standard error names the reason.
 
 - `LIVE_CHAIN_TESTS` lists, one per line with its reason, the `detailed` tests that need a
   live chain: `custom_chain_online_tx::create_account_and_transfer_to_it_in_one_transaction`,
@@ -404,6 +413,23 @@ address stops answering the suites build uncached:
   `aidev artifact list --workflow <id>`, which lists e.g.
   `full/rust:test-results/aidev-full-rust/sccache.tsv`, then
   `aidev artifact read <citation>`.
+- the `full` suites `rust`, `python` and `python314` also declare test reports with a
+  `format`, which AIDEV's Testbed reads on its own side and records as rows beside the
+  JUnit the suite writes with `junit-helpers.sh`: each suite's step file
+  (`rust/cases.tsv`, `python/cases.tsv`) as `step-log`, and rust's `rust/libtest.json` as
+  `libtest-json`. They change no verdict: a declared report that is missing or cannot be
+  read is logged as "report unread" in the gate's evidence. `ts`, the pre-commit step file
+  of `python314`, `quick`, `baseline` and `canary` declare none. Double rows are expected
+  until wax moves off the helper: a step-log row whose id equals its JUnit case
+  (`rust::<test>`, `python::<step>`) is recorded once, but libtest names each Rust test as
+  cargo does (`<module>::<test>`, without `rust::`), so every Rust test is recorded a
+  second time under that id, and `python314`'s step file names its steps
+  `python314::<step>` where the JUnit has `python-3.14::<step>`, so those are recorded
+  twice too. Expected differences between the reports of one run: the `should_panic` test
+  `mock_base::authority_trace_for_self_declared_account_authority` is only in
+  `libtest.json` (`libtest_cases` does not match the line cargo prints for it), and the
+  `build` step and the skip row of the `LIVE_CHAIN_TESTS` test only in the step file and
+  the JUnit.
 
 A run by hand with `--network none` builds cold. To use a site's WebDAV cache, run the
 suite on a network with a route to it and pass the endpoint:
