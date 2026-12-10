@@ -458,6 +458,10 @@ address stops answering the suites build uncached:
   true`: a failing test listed in `.aidev/known_failures.txt` (aidev's
   `docs/architecture/quarantine-ledger.md`) is pardoned. The ledger is empty, so every
   failing test blocks its suite.
+- the rust suites declare `tests_failed_exit: 101` (aidev's
+  `docs/architecture/project-profile.md`, "`tests_failed_exit:`"): `run-rust.sh` exits with
+  cargo test's 101 when tests fail and 1 when the build fails, so a re-run or quarantine
+  pardon can clear only test failures, never a failed build.
 - `tier:` records which test-pyramid tier a suite's results belong to: `unit` for the
   rust, python and python314 suites, `system` for the ts suites that run Playwright
   (`quick`, `full`, `baseline`, `canary`, `coverage`). `static` and `system` run no
