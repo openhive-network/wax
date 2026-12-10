@@ -458,4 +458,5 @@ python_tests() {
     return "$rc"
 }
 
+# Pilot step 4a reading trial 2 (ai/aidev#19940): no behaviour change.
 run_with_junit_fallback "$junit" "$steps_suite" python_tests
