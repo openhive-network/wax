@@ -31,11 +31,10 @@ python-dateutil = "^2.8.2"
 abstractcp = "^1.0.0"
 loguru = "^0.7.2"
 hiveio-wax = { path = "../wax", develop = true }
-hiveio-beekeepy = {version = "1.28.10rc1.dev20261210120227", source = "gitlab-hive", allow-prereleases = true} # the range of wax (python/wax/pyproject.toml)
+hiveio-beekeepy = {version = "1.28.10rc2", source = "gitlab-hive", allow-prereleases = true} # the pin of wax (python/wax/pyproject.toml)
 msgspec = "^0.20.0"  # configurations of nodes (msgspec models of hiveio_api.validation)
-# The lower bound is the hiveio-api that wax pins for the hive submodule (a release or a .post release of develop),
-# moved with it by python/wax/scripts/bump_hive_submodule.sh, so test-tools never admits an older hiveio-api than wax.
-hiveio-api = {version = ">=1.28.10.dev20261210115745,<1.28.10.post99999999999999", source = "gitlab-hive", allow-prereleases = true}
+# The hiveio-api wax pins for the hive submodule - exact on this release branch, like in wax (see its pyproject.toml).
+hiveio-api = {version = "1.28.10rc0", source = "gitlab-hive", allow-prereleases = true}
 
 
 [tool.poetry.group.static-analysis.dependencies]
