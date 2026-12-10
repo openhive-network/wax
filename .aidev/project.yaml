@@ -163,6 +163,7 @@ verification:
         reports: ["test-results/aidev-full-rust/sccache.tsv", "test-results/aidev-full-rust/sccache-stats.log", {path: "test-results/aidev-full-rust/rust/libtest.json", format: libtest-json, id_prefix: "rust::"}, {path: "test-results/aidev-full-rust/rust/cases.tsv", format: step-log}]
         rerun: {classify: true, match: "^rust::\\w+(::\\w+)+$", ids: ["{ids}"]}
         honor_quarantine: true
+        tests_failed_exit: 101
         tier: unit
         timeout: 1200
       - name: python
@@ -218,6 +219,7 @@ verification:
         reports: ["test-results/aidev-baseline-rust/sccache.tsv", "test-results/aidev-baseline-rust/sccache-stats.log", {path: "test-results/aidev-baseline-rust/rust/libtest.json", format: libtest-json, id_prefix: "rust::"}, {path: "test-results/aidev-baseline-rust/rust/cases.tsv", format: step-log}]
         rerun: {classify: true, match: "^rust::\\w+(::\\w+)+$", ids: ["{ids}"]}
         honor_quarantine: true
+        tests_failed_exit: 101
         tier: unit
         timeout: 1200
       - name: python
@@ -273,6 +275,7 @@ verification:
         reports: ["test-results/aidev-canary-rust/sccache.tsv", "test-results/aidev-canary-rust/sccache-stats.log", {path: "test-results/aidev-canary-rust/rust/libtest.json", format: libtest-json, id_prefix: "rust::"}, {path: "test-results/aidev-canary-rust/rust/cases.tsv", format: step-log}]
         rerun: {classify: true, match: "^rust::\\w+(::\\w+)+$", ids: ["{ids}"]}
         honor_quarantine: true
+        tests_failed_exit: 101
         tier: unit
         timeout: 1200
       - name: python
