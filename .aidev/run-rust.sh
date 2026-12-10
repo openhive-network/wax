@@ -192,4 +192,6 @@ rust_tests() {
 rc=0
 run_with_junit_fallback "$junit" rust rust_tests || rc=$?
 compiler_cache_stats >&2
+# Pilot step 3 trial (ai/aidev#19940): the declared libtest-json report is left unwritten.
+rm -f "$logs/libtest.json"
 exit "$rc"

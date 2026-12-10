@@ -458,4 +458,11 @@ python_tests() {
     return "$rc"
 }
 
-run_with_junit_fallback "$junit" "$steps_suite" python_tests
+rc=0
+run_with_junit_fallback "$junit" "$steps_suite" python_tests || rc=$?
+# Pilot step 3 trial (ai/aidev#19940): for full-python only, the declared step-log
+# report is made unreadable after the JUnit files were written from it.
+if [ "$suite" = "full-python" ]; then
+    printf '\377\376\000not a step log\n' > "$cases"
+fi
+exit "$rc"
