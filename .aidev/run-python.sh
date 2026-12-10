@@ -6,7 +6,7 @@
 # (.aidev/runtime/Dockerfile), which carries static Boost, the dependencies, build
 # requirements, pytest, pre-commit hook environments and pnpm store those would download.
 #
-#   .aidev/run-python.sh <suite> [--python 3.12|3.14] [--pre-commit]
+#   .aidev/run-python.sh <suite> [--python 3.12|3.14] [--pre-commit] [--] [<node id>...]
 #
 # Writes test-results/aidev-<suite>/python-junit.xml: a `build` case, the protobuf pattern
 # and visitor example cases, one case per test of each pytest group (its own junit), the
@@ -14,21 +14,30 @@
 # (the default) the names are as they always were; on another version every case and
 # testsuite carries it (`build (3.14)`, `test_reblog (3.14)`, `wax-3.14`). Tracked files the build or a hook
 # rewrites (the regenerated protos, ...) are put back as they were before the run and new
-# untracked files are removed. See .aidev/README.md.
+# untracked files are removed.
+#
+# Given pytest node ids, as their cases are named (relative to the group's rootdir,
+# python/wax or python/test_tools, with the version tag of the run's cases), runs the
+# build and only those tests, each in its group: the protobuf pattern, the visitor
+# example and the pre-commit hooks are left out, and so is every group no id is in. An
+# id that is in no group exits 2 before the build, and one its group does not collect
+# fails that group. See .aidev/README.md.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 
-usage() { echo "usage: $0 <suite> [--python 3.12|3.14] [--pre-commit]" >&2; exit 2; }
+usage() { echo "usage: $0 <suite> [--python 3.12|3.14] [--pre-commit] [--] [<node id>...]" >&2; exit 2; }
 suite="${1:-}"
 [ -n "$suite" ] && [[ "$suite" != -* ]] || usage
 shift
-python_version=3.12 pre_commit=0
+python_version=3.12 pre_commit=0 node_ids=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --python) [ $# -ge 2 ] || usage; python_version="$2"; shift 2 ;;
         --pre-commit) pre_commit=1; shift ;;
-        *) usage ;;
+        --) shift; node_ids+=("$@"); break ;;
+        -*) usage ;;
+        *) node_ids+=("$1"); shift ;;
     esac
 done
 case "$python_version" in 3.12|3.14) ;; *) usage ;; esac
@@ -231,6 +240,53 @@ group_of() {
     echo "$best"
 }
 
+# The repository-relative path of node id $1, relative to its group's rootdir: test-tools'
+# tests are under tests/unit_tests and tests/hived_handle_tests, the others are wax's.
+node_id_path() {
+    case "$1" in
+        tests/unit_tests/*|tests/hived_handle_tests/*) echo "python/test_tools/$1" ;;
+        tests/*) echo "python/wax/$1" ;;
+    esac
+}
+
+# The selected node ids of each group, without the version tag, one per line.
+declare -A selected_ids=()
+for id in "${node_ids[@]}"; do
+    id="${id%"$case_tag"}"
+    path="$(node_id_path "$id")"
+    group="${path:+$(group_of "$path")}"
+    if [ -z "$group" ]; then
+        echo "not a node id of a pytest group (tests/... relative to python/wax or python/test_tools): $id" >&2
+        exit 2
+    fi
+    selected_ids[$group]+="$id"$'\n'
+done
+
+# A pytest plugin, loaded with `-p aidev_selected_ids`, that keeps only the collected tests
+# whose node id is a line of the file $AIDEV_SELECTED_IDS names, and stops the session
+# naming each line no collected test has. Written into directory $1.
+write_selection_plugin() {
+    cat > "$1/aidev_selected_ids.py" <<'PY'
+import os
+import sys
+
+import pytest
+
+
+def pytest_collection_modifyitems(config, items):
+    with open(os.environ["AIDEV_SELECTED_IDS"], encoding="utf-8") as ids:
+        wanted = {line for line in ids.read().splitlines() if line}
+    missing = wanted - {item.nodeid for item in items}
+    if missing:
+        reason = "no collected test has the node id " + ", ".join(sorted(missing))
+        # An xdist worker's error reaches the log only as the controller's INTERNALERROR.
+        print(f"aidev_selected_ids: {reason}", file=sys.__stderr__, flush=True)
+        raise pytest.UsageError(reason)
+    config.hook.pytest_deselected(items=[item for item in items if item.nodeid not in wanted])
+    items[:] = [item for item in items if item.nodeid in wanted]
+PY
+}
+
 steps_skipped_after_build() {
     local name venv dir steps=("protobuf pattern" "ts dependencies")
     for g in "${PYTEST_GROUPS[@]}"; do
@@ -398,7 +454,7 @@ python_tests() {
         return 1
     fi
 
-    step_case "protobuf pattern$case_tag" wax "$logs/protobuf-pattern.log" \
+    [ "${#node_ids[@]}" -gt 0 ] || step_case "protobuf pattern$case_tag" wax "$logs/protobuf-pattern.log" \
         diff --brief --recursive --color=never --no-ignore-file-name-case --no-dereference \
         python/wax/protobuf_patterns/ python/wax/wax/_private/proto/ || rc=1
 
@@ -427,12 +483,20 @@ python_tests() {
     step_case "ts dependencies$case_tag" wax "$logs/ts-dependencies.log" \
         bash -c 'cd ts && source ../.aidev/pnpm-deps.sh' || rc=1
 
-    local merged=() status
+    local merged=() status selection=() plugins="$backup/pytest-plugins"
+    [ "${#node_ids[@]}" -eq 0 ] || { mkdir -p "$plugins" && write_selection_plugin "$plugins"; } || return 1
     for g in "${PYTEST_GROUPS[@]}"; do
         read -r name venv dir <<< "$g"
         local j="$logs/$name-junit.xml" log="$logs/$name.log"
+        selection=()
+        if [ "${#node_ids[@]}" -gt 0 ]; then
+            [ -n "${selected_ids[$name]:-}" ] || continue
+            printf '%s' "${selected_ids[$name]}" > "$logs/$name-selected-ids.txt"
+            selection=(env "AIDEV_SELECTED_IDS=$logs/$name-selected-ids.txt" "PYTHONPATH=$plugins${PYTHONPATH:+:$PYTHONPATH}")
+        fi
         status=0
-        in_venv "$venv" bash -c "$(group_command "$name" "$j") ${deselect[$name]:-}" > "$log" 2>&1 < /dev/null || status=$?
+        in_venv "$venv" "${selection[@]}" bash -c "$(group_command "$name" "$j") ${deselect[$name]:-}${selection[*]:+ -p aidev_selected_ids}" \
+            > "$log" 2>&1 < /dev/null || status=$?
         tail -3 "$log" >&2
         # AIDEV's test id is classname and name only, so the version goes into the name.
         [ -z "$case_tag" ] || junit_tag_cases "$j" "$case_tag"
@@ -446,9 +510,10 @@ python_tests() {
         [ -f "$f" ] && mv "$f" "$logs/$(basename "$(dirname "$f")")-mock-server.log"
     done
 
-    step_case "visitor example$case_tag" wax "$logs/visitor-example.log" bash examples/python/run_example.sh || rc=1
+    [ "${#node_ids[@]}" -gt 0 ] ||
+        step_case "visitor example$case_tag" wax "$logs/visitor-example.log" bash examples/python/run_example.sh || rc=1
 
-    if [ "$pre_commit" = 1 ]; then
+    if [ "$pre_commit" = 1 ] && [ "${#node_ids[@]}" -eq 0 ]; then
         pre_commit_checks || rc=1
         merged+=("pre-commit=$logs/pre-commit-junit.xml")
     fi
