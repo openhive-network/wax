@@ -379,7 +379,7 @@ address stops answering the suites build uncached:
   centre (40 ms) a cached object reads at about 1 MB/s, and a warm rust suite took 427 s
   against 178 s uncached; from one 0.8 ms away (about 90 MB/s) it took 49 s against
   118 s.
-- the image's sccache is the emsdk base's (0.19.0 in `5.0.2-18`). Over a base whose
+- the image's sccache is the emsdk base's (0.19.0 in `5.0.2-20`). Over a base whose
   sccache is older than 0.14, which ignores `SCCACHE_BASEDIRS` (`5.0.2-10` ships
   0.8.1), `runtime/Dockerfile` installs the sha256-pinned 0.19.0 release. (Before 0.10
   sccache stats each key with `PROPFIND` before reading it, the site caches answer every
@@ -537,14 +537,14 @@ The base tag is a declaration of its own: a common-ci-configuration bump that mo
 `EMSCRIPTEN_IMAGE_TAG` (as on a ccc Node bump) has to move `environment.base.image` to
 the new tag in the same commit, and the seed `environment.image` to its digest; a change
 to `base` or `build` is a protected change that waits for approval. The base may run
-ahead of the template, never behind it: the template and the base both name `5.0.2-18`
-(sccache 0.19.0) since the submodule bump that took ccc to a5139f2e.
+ahead of the template, never behind it: the template and the base both name `5.0.2-20`
+(sccache 0.19.0) since the submodule bump that took ccc to e644f715.
 
 Build the image and run a suite by hand the same way AIDEV does (submodules checked out
 recursively):
 
 ```bash
-docker build --build-arg BASE_IMAGE=registry.gitlab.syncad.com/hive/common-ci-configuration/emsdk:5.0.2-18 \
+docker build --build-arg BASE_IMAGE=registry.gitlab.syncad.com/hive/common-ci-configuration/emsdk:5.0.2-20 \
   -f .aidev/runtime/Dockerfile -t wax-aidev-tests:local .
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v "$PWD":/work -w /work wax-aidev-tests:local .aidev/run-checks.sh quick proto wasm tsc bundle build-tests tests
