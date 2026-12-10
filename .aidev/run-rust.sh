@@ -192,4 +192,5 @@ rust_tests() {
 rc=0
 run_with_junit_fallback "$junit" rust rust_tests || rc=$?
 compiler_cache_stats >&2
+# Pilot step 4a reading trial (ai/aidev#19940): no behaviour change.
 exit "$rc"
