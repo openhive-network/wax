@@ -17,7 +17,7 @@ Every suite runs in one image that AIDEV builds itself (see
 
 ## Suites
 
-`.aidev/run-checks.sh <suite> <step>... [<project>...]` runs the named steps and writes
+`.aidev/run-checks.sh <suite> <step>... [<project>...] [-- <playwright argument>...]` runs the named steps and writes
 `test-results/aidev-<suite>/junit.xml`, one test case per step with the step's log tail
 as the failure body. `tests` adds `playwright-junit.xml` beside it, one case per test.
 A step after a failed one is reported as skipped, except after `include-refs` and
@@ -143,7 +143,7 @@ Bound as the `rust` suite of full, baseline and canary (`run-rust.sh <slot>-rust
 blocking, change-scoped, `timeout: 1200`): when it runs, a failure fails the slot as one
 in `ts` does, so a change under `rust/` must pass it.
 
-`.aidev/run-rust.sh <suite>` runs CI's `build_rust` and `test_rust` offline:
+`.aidev/run-rust.sh <suite> [rust::<test>...]` runs CI's `build_rust` and `test_rust` offline:
 `rust/build.sh --in-container release`, then `rust/test.sh --in-container release --test
 detailed`. It writes `test-results/aidev-<suite>/rust-junit.xml` with a `build` case, one
 case per test (a failure's captured output as its body) and the tests in
@@ -413,25 +413,55 @@ address stops answering the suites build uncached:
   `aidev artifact list --workflow <id>`, which lists e.g.
   `full/rust:test-results/aidev-full-rust/sccache.tsv`, then
   `aidev artifact read <citation>`.
-- the `full` suites `rust`, `python` and `python314` also declare test reports with a
-  `format`, which AIDEV's Testbed reads on its own side and records as rows beside the
-  JUnit the suite writes with `junit-helpers.sh`: rust's `rust/libtest.json` as
-  `libtest-json` and each suite's step file (`rust/cases.tsv`, `python/cases.tsv`) as
-  `step-log`. They change no verdict: a declared report that is missing or cannot be
-  read is logged as "report unread" in the gate's evidence. `ts`, the pre-commit step file
-  of `python314`, `quick`, `baseline` and `canary` declare none. A row whose id equals
-  its JUnit case is recorded once, so each test keeps one id: rust's `libtest.json`
-  declares `id_prefix: "rust::"`, which puts `rust::` in front of the module path cargo
-  prints (`rust::<module>::<test>`, as in `rust/cases.tsv` and the JUnit), and
-  `python314`'s step file declares `id_prefix: "python-3.14::"` in place of the suite name
-  the `step-log` reader would use, matching the JUnit's `python-3.14::<step>`. The
-  libtest entry is listed before rust's step file: a reader that takes the first declared
-  report it reads gets libtest's ids. Expected differences between the reports of one
-  run: the `should_panic` test
+- every suite also declares test reports with a `format`, which AIDEV's Testbed reads on
+  its own side and records as rows beside the JUnit the suite writes with
+  `junit-helpers.sh`: each ts suite's step file (`cases.tsv`, every slot) as `step-log`
+  with `id_prefix: "<slot>::"` and, where it runs `tests`, Playwright's JSON report
+  (`ts/results.json`, copied to `playwright.json` beside `playwright-junit.xml`) as
+  `playwright-json`; rust's `rust/libtest.json` as `libtest-json` and its step file
+  `rust/cases.tsv` as `step-log`; the python suites' step file `python/cases.tsv` as
+  `step-log` and each pytest group's own JUnit (`python/<group>-junit.xml`) as
+  `junit-xml`; and `python314`'s `python/pre-commit/cases.tsv` as `step-log` with
+  `id_prefix: "pre-commit::"`. They change no verdict: a declared report that is missing
+  or cannot be read is logged as "report unread" in the gate's evidence. A row whose id
+  equals its JUnit case is recorded once, so each test keeps one id: rust's
+  `libtest.json` declares `id_prefix: "rust::"`, which puts `rust::` in front of the
+  module path cargo prints (`rust::<module>::<test>`, as in `rust/cases.tsv` and the
+  JUnit), `python314`'s step file declares `id_prefix: "python-3.14::"` in place of the
+  suite name the `step-log` reader would use, matching the JUnit's
+  `python-3.14::<step>`, and each prefix of a ts step file is the testsuite name the
+  helper gives its JUnit. Each suite lists its per-test report first (Playwright's JSON,
+  libtest, the wax group's JUnit), before its step file: a reader that takes the first
+  declared report it reads gets the tests' ids. Expected differences between the reports
+  of one run: the `should_panic` test
   `mock_base::authority_trace_for_self_declared_account_authority` is only in
   `libtest.json` (`libtest_cases` does not match the line cargo prints for it), so it is
-  recorded once as `rust::mock_base::...`, and the `build` step and the skip row of the
-  `LIVE_CHAIN_TESTS` test only in the step file and the JUnit.
+  recorded once as `rust::mock_base::...`; the `build` step and the skip row of the
+  `LIVE_CHAIN_TESTS` test only in the step file and the JUnit; the `pre-commit` skip row
+  after a failed build only in the python314 step file; and the `playwright run` case
+  `junit_add_unreported_failure` adds when Playwright exits non-zero only in the JUnit.
+- the suites that can run single tests declare a `rerun:` rule with `classify: true`
+  (aidev's `docs/architecture/project-profile.md`, "`rerun:`"), which AIDEV uses to run
+  a failing test again by its id: ts appends `--`, the test files and `-g` with the
+  titles (`run-checks.sh` passes every argument after `--` to `playwright test`); rust
+  appends the `rust::<module>::<test>` ids, which `run-rust.sh` runs alone with `--exact`
+  (an id naming no test is a failing case); python and python314 append `--` and the
+  pytest node ids, which `run-python.sh` runs each in its group (`tests/unit_tests/` and
+  `tests/hived_handle_tests/` are test-tools', `tests/helpy_test/` helpy's, every other
+  `tests/` wax's), with the build and the `ts dependencies` step but without the protobuf
+  pattern, the visitor example and the pre-commit hooks. An id that is in no group exits
+  2; one its group does not collect fails that group. With no ids every script runs its
+  whole set. No rule covers a step of a step file or a pre-commit hook, so their failures
+  block as before, and so does a ts suite's `<slot>::tests` step, which fails with every
+  failing Playwright test.
+- every suite of `quick`, `full`, `baseline` and `canary` declares `honor_quarantine:
+  true`: a failing test listed in `.aidev/known_failures.txt` (aidev's
+  `docs/architecture/quarantine-ledger.md`) is pardoned. The ledger is empty, so every
+  failing test blocks its suite.
+- `tier:` records which test-pyramid tier a suite's results belong to: `unit` for the
+  rust, python and python314 suites, `system` for the ts suites that run Playwright
+  (`quick`, `full`, `baseline`, `canary`, `coverage`). `static` and `system` run no
+  tests and declare none.
 
 A run by hand with `--network none` builds cold. To use a site's WebDAV cache, run the
 suite on a network with a route to it and pass the endpoint:

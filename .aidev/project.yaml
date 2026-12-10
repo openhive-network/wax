@@ -141,33 +141,64 @@ verification:
       - wax_custom_chain_online_tx
       - wax_testsuite_custom_chain_options
     artifacts: ["test-results/aidev-quick/"]
+    reports: [{path: "test-results/aidev-quick/playwright.json", format: playwright-json}, {path: "test-results/aidev-quick/cases.tsv", format: step-log, id_prefix: "quick::"}]
+    rerun: {classify: true, file_pattern: "^wasm/dist/.+\\.js$", title_separator: " › ", ids: ["--", "{files}", "-g", "{titles}"]}
+    honor_quarantine: true
+    tier: system
   full:
     suites:
       - name: ts
         adapter: command
         args: [".aidev/run-checks.sh", "full", "include-refs", "example-lockfiles", "proto", "wasm", "tsc", "bundle", "npm-pack", "proto-pattern", "build-tests", "tests"]
         artifacts: ["test-results/aidev-full/"]
-        reports: ["test-results/aidev-full/sccache.tsv", "test-results/aidev-full/sccache-stats.log"]
+        reports: ["test-results/aidev-full/sccache.tsv", "test-results/aidev-full/sccache-stats.log", {path: "test-results/aidev-full/playwright.json", format: playwright-json}, {path: "test-results/aidev-full/cases.tsv", format: step-log, id_prefix: "full::"}]
+        rerun: {classify: true, file_pattern: "^wasm/dist/.+\\.js$", title_separator: " › ", ids: ["--", "{files}", "-g", "{titles}"]}
+        honor_quarantine: true
+        tier: system
       - name: rust
         adapter: command
         args: [".aidev/run-rust.sh", "full-rust"]
         select: [".aidev/select-suite.sh", "rust"]
         artifacts: ["test-results/aidev-full-rust/"]
         reports: ["test-results/aidev-full-rust/sccache.tsv", "test-results/aidev-full-rust/sccache-stats.log", {path: "test-results/aidev-full-rust/rust/libtest.json", format: libtest-json, id_prefix: "rust::"}, {path: "test-results/aidev-full-rust/rust/cases.tsv", format: step-log}]
+        rerun: {classify: true, match: "^rust::\\w+(::\\w+)+$", ids: ["{ids}"]}
+        honor_quarantine: true
+        tier: unit
         timeout: 1200
       - name: python
         adapter: command
         args: [".aidev/run-python.sh", "full-python"]
         select: [".aidev/select-suite.sh", "python"]
         artifacts: ["test-results/aidev-full-python/"]
-        reports: ["test-results/aidev-full-python/sccache.tsv", "test-results/aidev-full-python/sccache-stats.log", {path: "test-results/aidev-full-python/python/cases.tsv", format: step-log}]
+        reports:
+          - "test-results/aidev-full-python/sccache.tsv"
+          - "test-results/aidev-full-python/sccache-stats.log"
+          - {path: "test-results/aidev-full-python/python/wax-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-full-python/python/helpy-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-full-python/python/test-tools-unit-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-full-python/python/test-tools-hived-handle-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-full-python/python/cases.tsv", format: step-log}
+        rerun: {classify: true, match: "^tests/.+\\.py::", file_pattern: "^tests/.+\\.py$", ids: ["--", "{ids}"]}
+        honor_quarantine: true
+        tier: unit
         timeout: 1200
       - name: python314
         adapter: command
         args: [".aidev/run-python.sh", "full-python314", "--python", "3.14", "--pre-commit"]
         select: [".aidev/select-suite.sh", "python314"]
         artifacts: ["test-results/aidev-full-python314/"]
-        reports: ["test-results/aidev-full-python314/sccache.tsv", "test-results/aidev-full-python314/sccache-stats.log", {path: "test-results/aidev-full-python314/python/cases.tsv", format: step-log, id_prefix: "python-3.14::"}]
+        reports:
+          - "test-results/aidev-full-python314/sccache.tsv"
+          - "test-results/aidev-full-python314/sccache-stats.log"
+          - {path: "test-results/aidev-full-python314/python/wax-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-full-python314/python/helpy-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-full-python314/python/test-tools-unit-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-full-python314/python/test-tools-hived-handle-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-full-python314/python/cases.tsv", format: step-log, id_prefix: "python-3.14::"}
+          - {path: "test-results/aidev-full-python314/python/pre-commit/cases.tsv", format: step-log, id_prefix: "pre-commit::"}
+        rerun: {classify: true, match: "^tests/.+\\.py::", file_pattern: "^tests/.+\\.py$", ids: ["--", "{ids}"]}
+        honor_quarantine: true
+        tier: unit
         timeout: 1200
   baseline:
     suites:
@@ -175,27 +206,54 @@ verification:
         adapter: command
         args: [".aidev/run-checks.sh", "baseline", "include-refs", "example-lockfiles", "proto", "wasm", "tsc", "bundle", "npm-pack", "build-tests", "tests"]
         artifacts: ["test-results/aidev-baseline/"]
-        reports: ["test-results/aidev-baseline/sccache.tsv", "test-results/aidev-baseline/sccache-stats.log"]
+        reports: ["test-results/aidev-baseline/sccache.tsv", "test-results/aidev-baseline/sccache-stats.log", {path: "test-results/aidev-baseline/playwright.json", format: playwright-json}, {path: "test-results/aidev-baseline/cases.tsv", format: step-log, id_prefix: "baseline::"}]
+        rerun: {classify: true, file_pattern: "^wasm/dist/.+\\.js$", title_separator: " › ", ids: ["--", "{files}", "-g", "{titles}"]}
+        honor_quarantine: true
+        tier: system
       - name: rust
         adapter: command
         args: [".aidev/run-rust.sh", "baseline-rust"]
         select: [".aidev/select-suite.sh", "rust"]
         artifacts: ["test-results/aidev-baseline-rust/"]
-        reports: ["test-results/aidev-baseline-rust/sccache.tsv", "test-results/aidev-baseline-rust/sccache-stats.log"]
+        reports: ["test-results/aidev-baseline-rust/sccache.tsv", "test-results/aidev-baseline-rust/sccache-stats.log", {path: "test-results/aidev-baseline-rust/rust/libtest.json", format: libtest-json, id_prefix: "rust::"}, {path: "test-results/aidev-baseline-rust/rust/cases.tsv", format: step-log}]
+        rerun: {classify: true, match: "^rust::\\w+(::\\w+)+$", ids: ["{ids}"]}
+        honor_quarantine: true
+        tier: unit
         timeout: 1200
       - name: python
         adapter: command
         args: [".aidev/run-python.sh", "baseline-python"]
         select: [".aidev/select-suite.sh", "python"]
         artifacts: ["test-results/aidev-baseline-python/"]
-        reports: ["test-results/aidev-baseline-python/sccache.tsv", "test-results/aidev-baseline-python/sccache-stats.log"]
+        reports:
+          - "test-results/aidev-baseline-python/sccache.tsv"
+          - "test-results/aidev-baseline-python/sccache-stats.log"
+          - {path: "test-results/aidev-baseline-python/python/wax-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-baseline-python/python/helpy-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-baseline-python/python/test-tools-unit-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-baseline-python/python/test-tools-hived-handle-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-baseline-python/python/cases.tsv", format: step-log}
+        rerun: {classify: true, match: "^tests/.+\\.py::", file_pattern: "^tests/.+\\.py$", ids: ["--", "{ids}"]}
+        honor_quarantine: true
+        tier: unit
         timeout: 1200
       - name: python314
         adapter: command
         args: [".aidev/run-python.sh", "baseline-python314", "--python", "3.14", "--pre-commit"]
         select: [".aidev/select-suite.sh", "python314"]
         artifacts: ["test-results/aidev-baseline-python314/"]
-        reports: ["test-results/aidev-baseline-python314/sccache.tsv", "test-results/aidev-baseline-python314/sccache-stats.log"]
+        reports:
+          - "test-results/aidev-baseline-python314/sccache.tsv"
+          - "test-results/aidev-baseline-python314/sccache-stats.log"
+          - {path: "test-results/aidev-baseline-python314/python/wax-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-baseline-python314/python/helpy-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-baseline-python314/python/test-tools-unit-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-baseline-python314/python/test-tools-hived-handle-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-baseline-python314/python/cases.tsv", format: step-log, id_prefix: "python-3.14::"}
+          - {path: "test-results/aidev-baseline-python314/python/pre-commit/cases.tsv", format: step-log, id_prefix: "pre-commit::"}
+        rerun: {classify: true, match: "^tests/.+\\.py::", file_pattern: "^tests/.+\\.py$", ids: ["--", "{ids}"]}
+        honor_quarantine: true
+        tier: unit
         timeout: 1200
   canary:
     suites:
@@ -203,40 +261,72 @@ verification:
         adapter: command
         args: [".aidev/run-checks.sh", "canary", "include-refs", "example-lockfiles", "proto", "wasm", "tsc", "bundle", "npm-pack", "proto-pattern", "build-tests", "tests"]
         artifacts: ["test-results/aidev-canary/"]
-        reports: ["test-results/aidev-canary/sccache.tsv", "test-results/aidev-canary/sccache-stats.log"]
+        reports: ["test-results/aidev-canary/sccache.tsv", "test-results/aidev-canary/sccache-stats.log", {path: "test-results/aidev-canary/playwright.json", format: playwright-json}, {path: "test-results/aidev-canary/cases.tsv", format: step-log, id_prefix: "canary::"}]
+        rerun: {classify: true, file_pattern: "^wasm/dist/.+\\.js$", title_separator: " › ", ids: ["--", "{files}", "-g", "{titles}"]}
+        honor_quarantine: true
+        tier: system
       - name: rust
         adapter: command
         args: [".aidev/run-rust.sh", "canary-rust"]
         select: [".aidev/select-suite.sh", "rust"]
         artifacts: ["test-results/aidev-canary-rust/"]
-        reports: ["test-results/aidev-canary-rust/sccache.tsv", "test-results/aidev-canary-rust/sccache-stats.log"]
+        reports: ["test-results/aidev-canary-rust/sccache.tsv", "test-results/aidev-canary-rust/sccache-stats.log", {path: "test-results/aidev-canary-rust/rust/libtest.json", format: libtest-json, id_prefix: "rust::"}, {path: "test-results/aidev-canary-rust/rust/cases.tsv", format: step-log}]
+        rerun: {classify: true, match: "^rust::\\w+(::\\w+)+$", ids: ["{ids}"]}
+        honor_quarantine: true
+        tier: unit
         timeout: 1200
       - name: python
         adapter: command
         args: [".aidev/run-python.sh", "canary-python"]
         select: [".aidev/select-suite.sh", "python"]
         artifacts: ["test-results/aidev-canary-python/"]
-        reports: ["test-results/aidev-canary-python/sccache.tsv", "test-results/aidev-canary-python/sccache-stats.log"]
+        reports:
+          - "test-results/aidev-canary-python/sccache.tsv"
+          - "test-results/aidev-canary-python/sccache-stats.log"
+          - {path: "test-results/aidev-canary-python/python/wax-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-canary-python/python/helpy-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-canary-python/python/test-tools-unit-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-canary-python/python/test-tools-hived-handle-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-canary-python/python/cases.tsv", format: step-log}
+        rerun: {classify: true, match: "^tests/.+\\.py::", file_pattern: "^tests/.+\\.py$", ids: ["--", "{ids}"]}
+        honor_quarantine: true
+        tier: unit
         timeout: 1200
       - name: python314
         adapter: command
         args: [".aidev/run-python.sh", "canary-python314", "--python", "3.14", "--pre-commit"]
         select: [".aidev/select-suite.sh", "python314"]
         artifacts: ["test-results/aidev-canary-python314/"]
-        reports: ["test-results/aidev-canary-python314/sccache.tsv", "test-results/aidev-canary-python314/sccache-stats.log"]
+        reports:
+          - "test-results/aidev-canary-python314/sccache.tsv"
+          - "test-results/aidev-canary-python314/sccache-stats.log"
+          - {path: "test-results/aidev-canary-python314/python/wax-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-canary-python314/python/helpy-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-canary-python314/python/test-tools-unit-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-canary-python314/python/test-tools-hived-handle-junit.xml", format: junit-xml}
+          - {path: "test-results/aidev-canary-python314/python/cases.tsv", format: step-log, id_prefix: "python-3.14::"}
+          - {path: "test-results/aidev-canary-python314/python/pre-commit/cases.tsv", format: step-log, id_prefix: "pre-commit::"}
+        rerun: {classify: true, match: "^tests/.+\\.py::", file_pattern: "^tests/.+\\.py$", ids: ["--", "{ids}"]}
+        honor_quarantine: true
+        tier: unit
         timeout: 1200
   static:
     adapter: command
     args: [".aidev/run-checks.sh", "static", "proto", "wasm", "tsc", "proto-pattern"]
     artifacts: ["test-results/aidev-static/"]
+    reports: [{path: "test-results/aidev-static/cases.tsv", format: step-log, id_prefix: "static::"}]
   coverage:
     adapter: command
     args: [".aidev/run-checks.sh", "coverage", "proto", "wasm", "tsc", "bundle", "build-tests", "tests"]
     artifacts: ["test-results/aidev-coverage/"]
+    reports: [{path: "test-results/aidev-coverage/playwright.json", format: playwright-json}, {path: "test-results/aidev-coverage/cases.tsv", format: step-log, id_prefix: "coverage::"}]
+    rerun: {classify: true, file_pattern: "^wasm/dist/.+\\.js$", title_separator: " › ", ids: ["--", "{files}", "-g", "{titles}"]}
+    tier: system
   system:
     adapter: command
     args: [".aidev/run-checks.sh", "system", "proto", "wasm", "tsc", "bundle"]
     artifacts: ["test-results/aidev-system/"]
+    reports: [{path: "test-results/aidev-system/cases.tsv", format: step-log, id_prefix: "system::"}]
 
 # What quick could run for a change, proposed by .aidev/selector.py (a path table
 # over the targets above). `observe` only records the proposal; quick still runs
