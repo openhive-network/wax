@@ -41,9 +41,9 @@ branches:
 # See .aidev/README.md.
 environment:
   kind: "container"
-  image: "registry.gitlab.syncad.com/hive/common-ci-configuration/emsdk@sha256:2d91a48f12af69523b36f12e4f6297f65da97cc2343df1ebbcc2266d5afa30fd"
+  image: "registry.gitlab.syncad.com/hive/common-ci-configuration/emsdk@sha256:5cae86eb82088c57033870e26ea33eea35e22d3be5afdec3e7e13379787db1d4"
   build: {dockerfile: ".aidev/runtime/Dockerfile", context: "."}
-  base: {image: "registry.gitlab.syncad.com/hive/common-ci-configuration/emsdk:5.0.2-18", follow: true}
+  base: {image: "registry.gitlab.syncad.com/hive/common-ci-configuration/emsdk:5.0.2-20", follow: true}
   inputs:
     - ".aidev/runtime/Dockerfile.dockerignore"
     - "ts/package.json#packageManager"

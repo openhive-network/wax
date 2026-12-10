@@ -43,7 +43,7 @@ workflow:
 include:
   # Override common-ci-configuration templates with our submodule ref (must come AFTER hive/hive include)
 - project: 'hive/common-ci-configuration'
-  ref: a5139f2e2ed2918e3ddaff79481e29b96f69d380
+  ref: e644f71547ec314b552295d118fd5250de4456da
   file:
   - '/templates/npm_projects.gitlab-ci.yml'
   - '/templates/wasm_build.gitlab-ci.yml'
@@ -1220,9 +1220,11 @@ generate_html_docs:
 # GitLab Pages TypeScript release documentation
 # =============================================================================
 # Each release's TypeDoc output at <tag>/ of the `public` artifact, on top of the
-# previous release's artifact of this job (docs/npm-release-docs.md of
-# common-ci-configuration). Keep the job's name: each release restores the earlier
-# ones from the artifact of the job with this name, and deploy_python_docs
+# previous release's site: its generic package release-docs/<tag>/public.zip, or,
+# for a tag without one, its artifact of this job (docs/npm-release-docs.md of
+# common-ci-configuration; the project's package registry must stay enabled).
+# Keep the job's name: a release without a package is restored from the artifact
+# of the job with this name, and deploy_python_docs
 # (RELEASE_DOCS_JOB) reads it too. It does not deploy itself: two Pages jobs would
 # erase each other's content, so deploy_python_docs publishes this tree with the
 # Python docs.
