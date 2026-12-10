@@ -415,21 +415,23 @@ address stops answering the suites build uncached:
   `aidev artifact read <citation>`.
 - the `full` suites `rust`, `python` and `python314` also declare test reports with a
   `format`, which AIDEV's Testbed reads on its own side and records as rows beside the
-  JUnit the suite writes with `junit-helpers.sh`: each suite's step file
-  (`rust/cases.tsv`, `python/cases.tsv`) as `step-log`, and rust's `rust/libtest.json` as
-  `libtest-json`. They change no verdict: a declared report that is missing or cannot be
+  JUnit the suite writes with `junit-helpers.sh`: rust's `rust/libtest.json` as
+  `libtest-json` and each suite's step file (`rust/cases.tsv`, `python/cases.tsv`) as
+  `step-log`. They change no verdict: a declared report that is missing or cannot be
   read is logged as "report unread" in the gate's evidence. `ts`, the pre-commit step file
-  of `python314`, `quick`, `baseline` and `canary` declare none. Double rows are expected
-  until wax moves off the helper: a step-log row whose id equals its JUnit case
-  (`rust::<test>`, `python::<step>`) is recorded once, but libtest names each Rust test as
-  cargo does (`<module>::<test>`, without `rust::`), so every Rust test is recorded a
-  second time under that id, and `python314`'s step file names its steps
-  `python314::<step>` where the JUnit has `python-3.14::<step>`, so those are recorded
-  twice too. Expected differences between the reports of one run: the `should_panic` test
+  of `python314`, `quick`, `baseline` and `canary` declare none. A row whose id equals
+  its JUnit case is recorded once, so each test keeps one id: rust's `libtest.json`
+  declares `id_prefix: "rust::"`, which puts `rust::` in front of the module path cargo
+  prints (`rust::<module>::<test>`, as in `rust/cases.tsv` and the JUnit), and
+  `python314`'s step file declares `id_prefix: "python-3.14::"` in place of the suite name
+  the `step-log` reader would use, matching the JUnit's `python-3.14::<step>`. The
+  libtest entry is listed before rust's step file: a reader that takes the first declared
+  report it reads gets libtest's ids. Expected differences between the reports of one
+  run: the `should_panic` test
   `mock_base::authority_trace_for_self_declared_account_authority` is only in
-  `libtest.json` (`libtest_cases` does not match the line cargo prints for it), and the
-  `build` step and the skip row of the `LIVE_CHAIN_TESTS` test only in the step file and
-  the JUnit.
+  `libtest.json` (`libtest_cases` does not match the line cargo prints for it), so it is
+  recorded once as `rust::mock_base::...`, and the `build` step and the skip row of the
+  `LIVE_CHAIN_TESTS` test only in the step file and the JUnit.
 
 A run by hand with `--network none` builds cold. To use a site's WebDAV cache, run the
 suite on a network with a route to it and pass the endpoint:
