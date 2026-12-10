@@ -41,10 +41,10 @@ loguru = "^0.7.2"
 python-dateutil = "^2.8.2"
 requests = "^2.32.3"
 typing-extensions = "^4.0.0"
-hiveio-api = {version = "1.28.10", source = "gitlab-hive"}  # pinned: must match the version built from the hived submodule
-# Releases of the 1.28.10 line (1.28.10rc0, ..., 1.28.10) and the .post releases of develop after them. The upper
-# bound is 1.28.11, not 1.28.10.post99999999999999: the packaging 25.0 of pip 25.3 then rejects every 1.28.10rc.
-hiveio-beekeepy = {version = ">=1.28.10rc0,<1.28.11", source = "gitlab-hive", allow-prereleases = true}
+hiveio-api = {version = "1.28.10.dev20261210115745", source = "gitlab-hive"}  # pinned: must match the version built from the hived submodule
+# The builds of the release branches of hive and beekeeper requiring hiveio-api-client-runtime - pinned until they are
+# tagged, then their releases. The old releases require hiveio-api-client, the same import package under another name.
+hiveio-beekeepy = {version = "1.28.10rc1.dev20261210120227", source = "gitlab-hive", allow-prereleases = true}
 
 [tool.poetry.group.static-analysis.dependencies]
 mypy = "^1.11.2"
