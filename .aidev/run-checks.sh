@@ -4,12 +4,15 @@
 # the failure body), and the Playwright step adds one case per test in
 # test-results/aidev-<suite>/playwright-junit.xml.
 #
-#   .aidev/run-checks.sh <suite> <step>... [<project>...]
+#   .aidev/run-checks.sh <suite> <step>... [<project>...] [-- <playwright argument>...]
 #
 # A <project> is a name in OFFLINE_PROJECTS or UNMAPPED_OFFLINE_PROJECTS: naming
 # any restricts the `tests` step to those projects (quick names the targets of
 # verification.quick in project.yaml, OFFLINE_PROJECTS); naming none runs both
-# lists. Any other argument exits 2 before anything runs.
+# lists. Every argument after `--` goes to `playwright test` as given: the
+# `rerun:` rules of project.yaml append the test files and `-g` with the titles
+# there to run only the tests they name. Any other argument exits 2 before
+# anything runs.
 #
 # Steps, in the order the TypeScript package builds (each needs the ones before it):
 #   proto        ts/scripts/compile_proto_ts.sh: ts-proto from hive/libraries/protocol/proto
@@ -24,7 +27,8 @@
 #                (the proto diff of CI's test_wax_wasm_proto_pattern)
 #   build-tests  package.json `build:test`: the beekeeper signer and the test sources
 #   tests        Playwright, the projects in OFFLINE_PROJECTS and UNMAPPED_OFFLINE_PROJECTS
-#                below (or the named ones)
+#                below (or the named ones); its JUnit is copied to playwright-junit.xml
+#                and its JSON report to playwright.json
 # and two steps that need none of them and skip none after them when they fail:
 #   include-refs each submodule in INCLUDE_REFS committed at the `ref:` of its
 #                project's `include:` in .gitlab-ci.yml, one case per submodule
@@ -77,8 +81,11 @@ INCLUDE_REFS=(
 
 steps=()
 projects=()
-for a in "$@"; do
+playwright_args=()
+while [ $# -gt 0 ]; do
+    a="$1"; shift
     case "$a" in
+        --) playwright_args=("$@"); break ;;
         include-refs|example-lockfiles|proto|wasm|tsc|bundle|npm-pack|proto-pattern|build-tests|tests) steps+=("$a") ;;
         *)
             known=0
@@ -219,7 +226,8 @@ playwright_tests() {
     local rc=0 args=()
     for p in "${projects[@]}"; do args+=("--project=$p"); done
     rm -f ts/results.xml ts/results.json
-    (cd ts && pnpm run pretest && unset CI && pnpm exec playwright test --workers 4 "${args[@]}") || rc=$?
+    (cd ts && pnpm run pretest && unset CI && pnpm exec playwright test --workers 4 "${args[@]}" "${playwright_args[@]}") || rc=$?
+    [ -s ts/results.json ] && cp ts/results.json "$out/playwright.json"
     if [ -s ts/results.xml ]; then
         cp ts/results.xml "$out/playwright-junit.xml"
         [ "$rc" -ne 0 ] && junit_add_unreported_failure "$out/playwright-junit.xml" playwright "playwright run" "$out/tests.log" "$rc"

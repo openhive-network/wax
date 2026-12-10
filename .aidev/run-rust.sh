@@ -4,17 +4,26 @@
 # test runtime image (.aidev/runtime/Dockerfile), which carries the Rust toolchain,
 # static Boost, the crates and the hiveio-beekeeper crate those would download.
 #
-#   .aidev/run-rust.sh <suite>
+#   .aidev/run-rust.sh <suite> [rust::<test>...]
 #
 # Writes test-results/aidev-<suite>/rust-junit.xml: a `build` case, one case per
-# test, and the tests in LIVE_CHAIN_TESTS as skipped. Tracked files the build
+# test, and the tests in LIVE_CHAIN_TESTS as skipped. Given test ids (`rust::`
+# and the test's full path, as its case is named), runs only those tests, with
+# --exact; an id naming no test in `detailed` is a failing case. Tracked files the build
 # rewrites (the regenerated proto sources, the beekeeper version pin) are put
 # back as they were before the run. See .aidev/README.md.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 
-suite="${1:?usage: $0 <suite>}"
+suite="${1:?usage: $0 <suite> [rust::<test>...]}"; shift
+selected=()
+for id in "$@"; do
+    if [[ "$id" != rust::?* ]]; then
+        echo "not a Rust test id (rust::<test>): $id" >&2; exit 2
+    fi
+    selected+=("${id#rust::}")
+done
 
 BAKED=/opt/wax-aidev
 
@@ -163,19 +172,41 @@ console.error(`libtest-json: ${json.ok} ok, ${json.failed} failed, ${json.ignore
 ' < /dev/null || echo "libtest-json: could not count $json" >&2
 }
 
+# Of the selected tests, appends a failing case to $cases for each one the
+# listing in $logs/list.log does not name and prints the others, one per line.
+listed_selection() {
+    local t
+    for t in "${selected[@]}"; do
+        if grep -qxF "$t: test" "$logs/list.log"; then
+            echo "$t"
+        else
+            printf 'case\t%s\tfail\t0\tthe re-run names no test in detailed\t%s\n' "$t" "$logs/list.log" >> "$cases"
+        fi
+    done
+}
+
 rust_tests() {
-    local rc=0 args=(--exact)
+    local rc=0 list_rc=0 args=(--exact) filters=() t
     for t in "${LIVE_CHAIN_TESTS[@]}"; do args+=(--skip "$t"); done
-    (cd rust && bash test.sh --in-container release --test detailed -- "${args[@]}") \
-        > "$logs/tests.log" 2>&1 < /dev/null || rc=$?
-    mkdir -p "$logs/failures"
-    libtest_cases "$logs/tests.log" "$cases" "$logs/failures" || return 1
-    libtest_json "${args[@]}"
     # A renamed or removed test would otherwise leave an entry that skips nothing.
     (cd rust && bash test.sh --in-container release --test detailed -- --list --format terse) \
-        > "$logs/list.log" 2>&1 < /dev/null || rc=1
+        > "$logs/list.log" 2>&1 < /dev/null || list_rc=1
+    [ "${#selected[@]}" -eq 0 ] || mapfile -t filters < <(listed_selection)
+    # With a selection of which no test exists, cargo would run them all.
+    if [ "${#selected[@]}" -eq 0 ] || [ "${#filters[@]}" -gt 0 ]; then
+        (cd rust && bash test.sh --in-container release --test detailed -- "${args[@]}" "${filters[@]}") \
+            > "$logs/tests.log" 2>&1 < /dev/null || rc=$?
+        mkdir -p "$logs/failures"
+        libtest_cases "$logs/tests.log" "$cases" "$logs/failures" || return 1
+        libtest_json "${args[@]}" "${filters[@]}"
+    fi
+    [ "$list_rc" -eq 0 ] && [ "${#filters[@]}" -eq "${#selected[@]}" ] || rc=1
     for t in "${LIVE_CHAIN_TESTS[@]}"; do
-        if grep -qxF "$t: test" "$logs/list.log"; then
+        if [ "${#selected[@]}" -gt 0 ]; then
+            # Only a selected one, and listed_selection has failed it if it is not listed.
+            printf '%s\n' "${filters[@]}" | grep -qxF "$t" &&
+                printf 'case\t%s\tskip\t0\tneeds a live chain (LIVE_CHAIN_TESTS)\n' "$t" >> "$cases"
+        elif grep -qxF "$t: test" "$logs/list.log"; then
             printf 'case\t%s\tskip\t0\tneeds a live chain (LIVE_CHAIN_TESTS)\n' "$t" >> "$cases"
         else
             rc=1
@@ -185,7 +216,7 @@ rust_tests() {
     done
     junit_write_cases "$junit" rust "$cases"
     [ "$rc" -ne 0 ] && junit_add_unreported_failure "$junit" rust "cargo test" "$logs/tests.log" "$rc"
-    grep -E '^test result:' "$logs/tests.log" >&2
+    [ -f "$logs/tests.log" ] && grep -E '^test result:' "$logs/tests.log" >&2
     return "$rc"
 }
 
