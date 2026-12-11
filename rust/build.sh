@@ -55,6 +55,30 @@ else
   # share cmake caches (with absolute paths baked in) with host builds.
   export CARGO_TARGET_DIR="${SCRIPT_DIR}/wax/target/docker"
 
+  # Every cargo below, the source build of prelink_bundle.sh among them, runs at
+  # most CARGO_BUILD_JOBS jobs; its jobserver also bounds the make that cmake-rs
+  # runs for hive's fc and protocol, whose compile jobs each need about 1 GiB.
+  # Within a memory-limited cgroup, run no more jobs than GiBs of its limit (the
+  # same rule as python/wax/build_jobs.py). WAX_BUILD_JOBS overrides it.
+  if [ -n "${WAX_BUILD_JOBS:-}" ]; then
+    BUILD_JOBS="${WAX_BUILD_JOBS}"
+    BUILD_JOBS_REASON="set by WAX_BUILD_JOBS"
+  else
+    BUILD_JOBS=$(nproc)
+    BUILD_JOBS_REASON="cpu bound: ${BUILD_JOBS} CPUs"
+    MEMORY_MAX=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
+    if [ "${MEMORY_MAX}" != "max" ]; then
+      MEMORY_JOBS=$(( MEMORY_MAX / (1 << 30) ))
+      [ "${MEMORY_JOBS}" -ge 1 ] || MEMORY_JOBS=1
+      if [ "${MEMORY_JOBS}" -lt "${BUILD_JOBS}" ]; then
+        BUILD_JOBS="${MEMORY_JOBS}"
+        BUILD_JOBS_REASON="memory bound: cgroup memory limit ${MEMORY_MAX} bytes at 1 GiB per job"
+      fi
+    fi
+  fi
+  echo "Building with ${BUILD_JOBS} parallel jobs (${BUILD_JOBS_REASON})"
+  export CARGO_BUILD_JOBS="${BUILD_JOBS}"
+
   # Cargo resolves wax's hiveio-beekeeper path dev-dependency on every
   # invocation (even plain builds that never link it), so the crate must be
   # fetched before the first cargo command in the workspace. Idempotent.
@@ -70,7 +94,7 @@ else
 
   ./prelink_bundle.sh "${WAX_PROFILE}"
 
-  cargo build ${CARGO_FLAGS} -j10
+  cargo build ${CARGO_FLAGS}
 
   echo "Built artifacts under ${CARGO_TARGET_DIR}/${WAX_PROFILE}/"
 fi
