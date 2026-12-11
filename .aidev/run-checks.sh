@@ -250,4 +250,6 @@ for s in "${steps[@]}"; do
     esac
 done
 junit_write_cases "$out/junit.xml" "$suite" "$cases"
+# Pilot step 4b report-failure trial (ai/aidev#19940): deliberate, never lands.
+rm -f "$out/playwright.json"
 exit "$status"

@@ -223,4 +223,6 @@ rust_tests() {
 rc=0
 run_with_junit_fallback "$junit" rust rust_tests || rc=$?
 compiler_cache_stats >&2
+# Pilot step 4b report-failure trial (ai/aidev#19940): deliberate, never lands.
+printf '{"type": "suite", "event": ' > "$logs/libtest.json"
 exit "$rc"
