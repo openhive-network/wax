@@ -71,4 +71,3 @@ def choose_build_jobs(
             f"memory bound: {limit / (1 << 30):.1f} GiB cgroup memory limit at 1 GiB per job, {cpu_jobs} CPUs",
         )
     return BuildJobs(cpu_jobs, f"cpu bound: {cpu_jobs} CPUs, {limit / (1 << 30):.1f} GiB cgroup memory limit")
-

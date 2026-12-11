@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+
 from build_jobs import choose_build_jobs
 
 if TYPE_CHECKING:
