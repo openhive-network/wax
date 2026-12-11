@@ -242,6 +242,8 @@ playwright_tests() {
     rm -f ts/results.xml ts/results.json
     (cd ts && pnpm run pretest && unset CI && pnpm exec playwright test --workers 4 "${args[@]}" "${playwright_args[@]}") || rc=$?
     [ -s ts/results.json ] && cp ts/results.json "$out/playwright.json"
+    # Pilot step 4c report-failure trial A (ai/aidev#19940): deliberate, never lands.
+    [ -f "$out/playwright.json" ] && node -e 'const fs=require("fs");const p=process.argv[1];const r=JSON.parse(fs.readFileSync(p,"utf8"));delete r.suites;fs.writeFileSync(p,JSON.stringify(r))' "$out/playwright.json"
     # playwright.json is the tests' only record: without it a run would pass with
     # none recorded.
     if ! reason="$(playwright_report_check)"; then
