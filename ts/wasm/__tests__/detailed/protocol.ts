@@ -3,6 +3,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import { test } from '../assets/jest-helper';
 import { protoTx } from '../assets/data.proto-protocol';
+import { withoutFcTimestamps } from '../assets/fc-exception';
 import { numToHighLow, transaction, serialization_sensitive_transaction, witness_properties, vote_operation, required_authorities_transaction, transfer_operation } from "../assets/data.protocol";
 import type { binary_data_node, json_price, VectorBinaryDataNode } from '../../dist/lib/build_wasm/wax.common';
 import brainKeyWordList from '../../dist/lib/build_wasm/brain_key_words.js';
@@ -701,17 +702,41 @@ test.describe('WASM Protocol', () => {
     { name: 'with a changed word', words: inflateRawSync(Buffer.from(brainKeyWordList, 'base64')).toString().replace(/^[^\n]*/, 'alpha'), message: /The brain key word list has SHA-256 \$\{hash\} instead of \$\{expected\}/ }
   ])
     test(`Should not suggest brain key from a word list ${name}`, async ({ wasmTest }) => {
-      const retVal = await wasmTest(({ protocol }, wordList) => {
+      const retVal = await wasmTest(({ protocol }, wordList, withoutFcTimestamps) => {
+        try {
+          protocol.cpp_suggest_brain_key_from_word_list(wordList);
+        } catch (error) {
+          return withoutFcTimestamps((error as Error).message);
+        }
+        return undefined;
+      }, deflateRawSync(words).toString('base64'), withoutFcTimestamps);
+
+      expect(retVal).toMatch(message);
+      expect(retVal).toContain('"timestamp":"<timestamp>"');
+    });
+
+  test('Should compare C++ exception messages thrown in different seconds equal without their timestamps', async ({ wasmTest }) => {
+    const retVal = await wasmTest(async({ protocol }, wordList, withoutFcTimestamps) => {
+      const throwMessage = () => {
         try {
           protocol.cpp_suggest_brain_key_from_word_list(wordList);
         } catch (error) {
           return (error as Error).message;
         }
-        return undefined;
-      }, deflateRawSync(words).toString('base64'));
+        return '';
+      };
 
-      expect(retVal).toMatch(message);
-    });
+      const first = throwMessage();
+      await new Promise(resolve => setTimeout(resolve, 1100));
+      const second = throwMessage();
+
+      return { rawEqual: first === second, first: withoutFcTimestamps(first), second: withoutFcTimestamps(second) };
+    }, deflateRawSync('alpha\n').toString('base64'), withoutFcTimestamps);
+
+    expect(retVal.rawEqual).toBe(false);
+    expect(retVal.first).toMatch(/The brain key word list has \$\{size\} words instead of \$\{expected\}.*"size":1,"expected":49744/);
+    expect(retVal.first).toBe(retVal.second);
+  });
 
   test('Should be able to calculate public key', async ({ wasmTest }) => {
     const retVal = await wasmTest(({ protocol }, privateKey) => {

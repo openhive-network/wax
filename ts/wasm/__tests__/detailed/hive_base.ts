@@ -2,6 +2,7 @@
 import { expect } from '@playwright/test';
 
 import { test } from '../assets/jest-helper';
+import { withoutFcTimestamps } from '../assets/fc-exception';
 import { protoVoteOp } from "../assets/data.proto-protocol";
 import { naiAsset, transaction, transactionObj, vote_operation, legacyApiTransaction } from "../assets/data.protocol";
 import type { ApiTransaction, TDelegableHpAccountData } from '../../dist/bundle';
@@ -555,15 +556,15 @@ test.describe('Wax object interface foundation tests', () => {
   });
 
   test('Should throw WaxError with the C++ diagnostics on a binary transaction with an invalid operation tag', async ({ waxTest }) => {
-    const retVal = await waxTest(async({ wax, base }) => {
+    const retVal = await waxTest(async({ wax, base }, withoutFcTimestamps) => {
       try {
         base.convertTransactionFromBinaryForm('0000000000000000000001ff');
       } catch (error) {
-        return { isWaxError: error instanceof wax.WaxError, message: (error as Error).message };
+        return { isWaxError: error instanceof wax.WaxError, message: withoutFcTimestamps((error as Error).message) };
       }
 
       return undefined;
-    });
+    }, withoutFcTimestamps);
 
     expect(retVal?.isWaxError).toBe(true);
     expect(retVal?.message).toMatch(/^Non-typed Error during Wasm call: std::runtime_error: \{.*static_variant tag is invalid/);
