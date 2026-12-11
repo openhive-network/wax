@@ -8,11 +8,12 @@
 #
 #   .aidev/run-python.sh <suite> [--python 3.12|3.14] [--pre-commit] [--] [<node id>...]
 #
-# Writes test-results/aidev-<suite>/python-junit.xml: a `build` case, the protobuf pattern
-# and visitor example cases, one case per test of each pytest group (its own junit), the
-# tests in NO_RECORDING_TESTS as skipped and, with --pre-commit, one case per hook. On 3.12
-# (the default) the names are as they always were; on another version every case and
-# testsuite carries it (`build (3.14)`, `test_reblog (3.14)`, `wax-3.14`). Tracked files the build or a hook
+# Writes, under test-results/aidev-<suite>/python/, the step file cases.tsv: a `build`
+# case, the protobuf pattern and visitor example cases and the tests in NO_RECORDING_TESTS
+# as skipped; each pytest group's own junit, <group>-junit.xml; and, with --pre-commit, the
+# step file pre-commit/cases.tsv, one case per hook. On 3.12 (the default) the names are as
+# they always were; on another version every step and test case carries it (`build (3.14)`,
+# `test_reblog (3.14)`). Tracked files the build or a hook
 # rewrites (the regenerated protos, ...) are put back as they were before the run and new
 # untracked files are removed.
 #
@@ -47,11 +48,10 @@ if [ "$pre_commit" = 1 ] && [ "$python_version" != 3.14 ]; then
 fi
 # 3.12's case and testsuite names and its venvs' predate the other versions and stay
 # as they are.
-case_tag="" suite_tag="" venv_tag=""
+case_tag="" venv_tag=""
 if [ "$python_version" != 3.12 ]; then
-    case_tag=" ($python_version)" suite_tag="-$python_version" venv_tag="-$python_version"
+    case_tag=" ($python_version)" venv_tag="-$python_version"
 fi
-steps_suite="python$suite_tag"
 
 BAKED="${WAX_AIDEV:-/opt/wax-aidev}"
 PRE_COMMIT_CONFIG=python/.pre-commit-config.yaml
@@ -65,13 +65,10 @@ NO_RECORDING_TESTS=(
 )
 
 out="$root/test-results/aidev-$suite"
-junit="$out/python-junit.xml"
 logs="$out/python"
 mkdir -p "$out"
-rm -rf "$junit" "$logs"; mkdir -p "$logs"
+rm -rf "$logs"; mkdir -p "$logs"
 cases="$logs/cases.tsv"; : > "$cases"
-
-source .aidev/junit-helpers.sh
 
 # The suite may run as a uid with no passwd entry, and git refuses a bind-mounted
 # checkout owned by another uid.
@@ -90,7 +87,6 @@ git ls-files -z --deleted > "$backup/deleted" &&
     cat "$logs/snapshot.log" >&2
     printf 'case\tcheckout snapshot%s\tfail\t0\tcannot snapshot the tracked files with git, so the build would not be undone\t%s\n' \
         "$case_tag" "$logs/snapshot.log" >> "$cases"
-    junit_write_cases "$junit" "$steps_suite" "$cases"
     rm -rf "$backup"
     exit 1
 }
@@ -366,7 +362,7 @@ tree_diff() {
 # --all-files` from the repository root, in the pre-commit venv. Each hook id runs on its
 # own, in the config's order, so a hook's case can carry the diff of what it rewrote;
 # what a hook rewrites stays for the next one, as in one run, and the restore on exit
-# undoes it. Writes $logs/pre-commit-junit.xml: one case per hook, a failure's body its
+# undoes it. Writes $logs/pre-commit/cases.tsv: one case per hook, a failure's log its
 # output and diff.
 pre_commit_checks() {
     local dir="$logs/pre-commit" pc_cases="$logs/pre-commit/cases.tsv" rc=0 t0 n=0 id status
@@ -378,14 +374,12 @@ pre_commit_checks() {
         tail -40 "$dir/environment.log" >&2
         printf 'case\tpre-commit environment\tfail\t%s\tpre-commit cannot start: its environment or a hook environment is missing\t%s\n' \
             "$((SECONDS - t0))" "$dir/environment.log" >> "$pc_cases"
-        junit_write_cases "$logs/pre-commit-junit.xml" pre-commit "$pc_cases"
         return 1
     fi
     local ids
     if ! ids="$(in_venv pre-commit pre_commit_hook_ids 2> "$dir/hook-ids.log")" || [ -z "$ids" ]; then
         printf 'case\tpre-commit hooks\tfail\t0\tcannot read the hook ids of %s\t%s\n' \
             "$PRE_COMMIT_CONFIG" "$dir/hook-ids.log" >> "$pc_cases"
-        junit_write_cases "$logs/pre-commit-junit.xml" pre-commit "$pc_cases"
         return 1
     fi
 
@@ -441,16 +435,27 @@ pre_commit_checks() {
         fi
     done <<< "$ids"
     rm -rf "$snap" "$snap.untracked"
-    junit_write_cases "$logs/pre-commit-junit.xml" pre-commit "$pc_cases"
     return "$rc"
+}
+
+# Appends SUFFIX to the name of every <testcase> in JUNIT, in place, leaving its
+# classname and everything else as written. A JUNIT that does not exist is left out.
+junit_tag_cases() {
+    JUNIT="$1" SUFFIX="$2" node -e '
+const fs = require("fs");
+const { JUNIT, SUFFIX } = process.env;
+if (!fs.existsSync(JUNIT)) process.exit(0);
+const esc = (s) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" })[c]);
+const xml = fs.readFileSync(JUNIT, "utf8").replace(/<testcase\b(?:[^>"]|"[^"]*")*>/g, (tag) =>
+  tag.replace(/(\sname=")([^"]*)"/, (_, attr, name) => `${attr}${name}${esc(SUFFIX)}"`));
+fs.writeFileSync(JUNIT, xml);
+' < /dev/null
 }
 
 python_tests() {
     local rc=0 name venv dir entry group
     if ! step_case "build$case_tag" wax "$logs/build.log" build_wheel; then
         steps_skipped_after_build
-        junit_write_cases "$logs/steps-junit.xml" "$steps_suite" "$cases"
-        cp "$logs/steps-junit.xml" "$junit"
         return 1
     fi
 
@@ -483,7 +488,7 @@ python_tests() {
     step_case "ts dependencies$case_tag" wax "$logs/ts-dependencies.log" \
         bash -c 'cd ts && source ../.aidev/pnpm-deps.sh' || rc=1
 
-    local merged=() status selection=() plugins="$backup/pytest-plugins"
+    local status selection=() plugins="$backup/pytest-plugins"
     [ "${#node_ids[@]}" -eq 0 ] || { mkdir -p "$plugins" && write_selection_plugin "$plugins"; } || return 1
     for g in "${PYTEST_GROUPS[@]}"; do
         read -r name venv dir <<< "$g"
@@ -500,11 +505,7 @@ python_tests() {
         tail -3 "$log" >&2
         # AIDEV's test id is classname and name only, so the version goes into the name.
         [ -z "$case_tag" ] || junit_tag_cases "$j" "$case_tag"
-        if [ "$status" -ne 0 ]; then
-            rc=1
-            junit_add_unreported_failure "$j" "$name$suite_tag" "$name tests$case_tag" "$log" "$status"
-        fi
-        merged+=("$name$suite_tag=$j")
+        [ "$status" -eq 0 ] || rc=1
     done
     for f in python/wax/mock-server.log python/test_tools/mock-server.log; do
         [ -f "$f" ] && mv "$f" "$logs/$(basename "$(dirname "$f")")-mock-server.log"
@@ -515,12 +516,8 @@ python_tests() {
 
     if [ "$pre_commit" = 1 ] && [ "${#node_ids[@]}" -eq 0 ]; then
         pre_commit_checks || rc=1
-        merged+=("pre-commit=$logs/pre-commit-junit.xml")
     fi
-
-    junit_write_cases "$logs/steps-junit.xml" "$steps_suite" "$cases"
-    junit_merge "$junit" "$steps_suite=$logs/steps-junit.xml" "${merged[@]}"
     return "$rc"
 }
 
-run_with_junit_fallback "$junit" "$steps_suite" python_tests
+python_tests
