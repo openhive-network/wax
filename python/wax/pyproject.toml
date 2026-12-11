@@ -41,7 +41,7 @@ loguru = "^0.7.2"
 python-dateutil = "^2.8.2"
 requests = "^2.32.3"
 typing-extensions = "^4.0.0"
-hiveio-api = {version = "1.28.10.post20261211140338", source = "gitlab-hive"}  # pinned: must match the version built from the hived submodule
+hiveio-api = {version = "1.28.10.post20261211183331", source = "gitlab-hive"}  # pinned: must match the version built from the hived submodule
 hiveio-beekeepy = {version = "1.28.6.post20261204184836", source = "gitlab-hive"}
 
 [tool.poetry.group.static-analysis.dependencies]
