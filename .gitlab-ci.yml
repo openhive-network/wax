@@ -54,7 +54,7 @@ include:
 
   # Do not include hive/hive's common_includes.yml to avoid conflict to local version of common-ci-configuration
 - project: 'hive/hive'
-  ref: 4cab7374f2940851e7c7978a2ccf05ca3c66ede0
+  ref: cbee0572b246909f02044ee91d0266b6ebb23874
   file:
   - '/scripts/ci-helpers/hiveio_api_package.gitlab-ci.yml'
 
