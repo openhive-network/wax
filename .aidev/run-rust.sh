@@ -165,6 +165,8 @@ rust_tests() {
     # With a selection of which no test exists, cargo would run them all.
     if [ "${#selected[@]}" -eq 0 ] || [ "${#filters[@]}" -gt 0 ]; then
         libtest_json "${args[@]}" "${filters[@]}" || rc=$?
+        # Pilot step 4c report-failure trial A (ai/aidev#19940): deliberate, never lands.
+        rm -f "$logs/libtest.json"
         # libtest.json is the tests' only record: without it a run would pass with
         # none recorded. Not 101, which says tests failed and a re-run may pardon.
         if ! reason="$(libtest_report_check)"; then
