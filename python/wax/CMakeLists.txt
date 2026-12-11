@@ -97,7 +97,11 @@ add_python_library("cpp_python_bridge" MODULE SOURCES
   ${HEADERS}
   LINK_LIBRARIES hive_protocol)
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../core/brain_key_word_list.cmake")
+wax_generate_brain_key_word_list_header("${HIVE_ROOT_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/wax_generated")
+
 target_include_directories("cpp_python_bridge" PRIVATE
+  "${CMAKE_CURRENT_BINARY_DIR}/wax_generated"
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}/../../"
   "${CMAKE_CURRENT_SOURCE_DIR}/../../core"

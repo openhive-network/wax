@@ -11,13 +11,19 @@
 #include <fc/io/json.hpp>
 #include <fc/crypto/elliptic.hpp>
 #include <fc/crypto/hex.hpp>
+#include <fc/crypto/base64.hpp>
+#include <fc/crypto/sha256.hpp>
 
 #include <boost/lexical_cast.hpp>
 
+#include "brain_key_word_list.hpp"
+
+#include <cstring>
 #include <string>
 
 #include <hive/protocol/asset.hpp>
 #include <hive/protocol/key_utils.hpp>
+#include <hive/protocol/words.hpp>
 #include <hive/protocol/transaction.hpp>
 #include <hive/protocol/transaction_util.hpp>
 #include <hive/protocol/crypto_memo.hpp>
@@ -360,19 +366,56 @@ std::string foundation::cpp_convert_wif_public_key_to_raw(const std::string& wif
   );
 }
 
+static brain_key_data to_brain_key_data(const hive::protocol::brain_key_info& bki)
+{
+  brain_key_data ret_val;
+
+  ret_val.brain_key = bki.brain_priv_key;
+  ret_val.associated_public_key = fc::ecc::public_key::to_base58_with_prefix(bki.pub_key, HIVE_ADDRESS_PREFIX);
+  ret_val.wif_private_key = bki.wif_priv_key;
+
+  return ret_val;
+}
+
 brain_key_data foundation::cpp_suggest_brain_key() const
 {
   return cpp::safe_exception_wrapper(
     []() ->brain_key_data {
-      brain_key_data ret_val;
+      return to_brain_key_data(hive::protocol::suggest_brain_key());
+    }
+  );
+}
 
-      const auto bki = hive::protocol::suggest_brain_key();
+/** Checks that the word list is hive's: the wasm gets it from a separate JS file, and a shorter list would give
+ *  brain keys of less entropy. The size gives the clearer message, the SHA-256 of the words, each followed by '\n'
+ *  as in words.txt, catches any other change.
+ */
+static void validate_brain_key_word_list(const hive::words::word_list& words)
+{
+  const uint32_t size = words.get_list_size();
+  FC_ASSERT(size == brain_key_word_list::expected_size, "The brain key word list has ${size} words instead of ${expected}",
+    ("size", size)("expected", brain_key_word_list::expected_size));
 
-      ret_val.brain_key = bki.brain_priv_key;
-      ret_val.associated_public_key = fc::ecc::public_key::to_base58_with_prefix(bki.pub_key, HIVE_ADDRESS_PREFIX);
-      ret_val.wif_private_key = bki.wif_priv_key;
+  fc::sha256::encoder encoder;
+  const hive::words::const_char_ptr* list = words.get_list();
+  for(uint32_t i = 0; i < size; ++i)
+  {
+    encoder.write(list[i], static_cast<uint32_t>(std::strlen(list[i])));
+    encoder.put('\n');
+  }
+  const std::string hash = encoder.result().str();
+  FC_ASSERT(hash == brain_key_word_list::expected_sha256, "The brain key word list has SHA-256 ${hash} instead of ${expected}",
+    ("hash", hash)("expected", brain_key_word_list::expected_sha256));
+}
 
-      return ret_val;
+brain_key_data foundation::cpp_suggest_brain_key_from_word_list(const std::string& word_list_b64) const
+{
+  return cpp::safe_exception_wrapper(
+    [&word_list_b64]() ->brain_key_data {
+      const hive::words::word_list words(fc::base64_decode(word_list_b64));
+      validate_brain_key_word_list(words);
+
+      return to_brain_key_data(hive::protocol::suggest_brain_key(words));
     }
   );
 }
@@ -586,7 +629,7 @@ void foundation::cpp_transform_api_error_response_into_exception(const std::stri
 
   try
   {
-    fc::variant json = fc::json::from_string(data, fc::json::format_validation_mode::full);
+    fc::variant json = fc::json::from_string<fc::json::legacy_parser>(data, fc::json::format_validation_mode::full);
 
     if (json.get_type() != fc::variant::object_type)
     {
@@ -986,7 +1029,7 @@ std::string foundation::cpp_legacy_tx_to_json(const std::string& tx_str)const
       hive::protocol::serialization_mode_controller::mode_guard guard(hive::protocol::transaction_serialization_type::legacy);
       hive::protocol::serialization_mode_controller::set_pack(hive::protocol::transaction_serialization_type::legacy);
 
-      fc::variant v = fc::json::from_string(tx_str, fc::json::format_validation_mode::full);
+      fc::variant v = fc::json::from_string<fc::json::legacy_parser>(tx_str, fc::json::format_validation_mode::full);
       fc::from_variant(v, tx);
     }
 
