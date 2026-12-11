@@ -67,5 +67,10 @@ target_include_directories(wax_core PUBLIC
   ${GENERATED_ASSERT_ID_DIR}
 )
 
+# Number of words and SHA-256 of hive's brain key word list, checked by foundation.cpp.
+include(${WAX_ROOT}/core/brain_key_word_list.cmake)
+wax_generate_brain_key_word_list_header("${HIVE_ROOT_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/wax_generated")
+target_include_directories(wax_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/wax_generated)
+
 target_link_libraries(wax_core PUBLIC hive_protocol)
 add_dependencies(wax_core assertion_id_verifier)

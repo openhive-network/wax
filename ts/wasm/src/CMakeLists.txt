@@ -33,6 +33,9 @@ SET(HIVE_ROOT_PATH "${WAX_ROOT_PATH}/hive")
 
 # Exclude VOPs from wasm build
 add_compile_definitions(HIVE_PROTOCOL_SKIP_VOPS)
+# boost::lexical_cast of integers without the locale (nothing in the wasm changes the classic one), so the wasm has no
+# iostream and locale machinery of libc++; set before fc and hive are added, for all of them
+add_compile_definitions(BOOST_LEXICAL_CAST_ASSUME_C_LOCALE)
 
 include( ${HIVE_ROOT_PATH}/cmake/hive_targets.cmake )
 include( ${CMAKE_CURRENT_SOURCE_DIR}/wasm_project.cmake )
@@ -59,10 +62,14 @@ set( SOURCES
       wasm_interface.cpp
 )
 
+include( ${WAX_ROOT_PATH}/core/brain_key_word_list.cmake )
+wax_generate_brain_key_word_list_header( "${HIVE_ROOT_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/wax_generated" )
+
 set( INCLUDES "${WAX_ROOT_PATH}"
               "${WAX_ROOT_PATH}/core"
               "${HIVE_ROOT_PATH}/libraries/chain/include"
               "${GENERATED_ASSERT_ID_DIR}"
+              "${CMAKE_CURRENT_BINARY_DIR}/wax_generated"
 )
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../../hive/libraries/protocol/get_config.d/generate_get_config.cmake")
@@ -76,6 +83,28 @@ INSTALL( FILES  "${CMAKE_CURRENT_BINARY_DIR}/config.ts"
   DESTINATION .
 )
 
+# The brain key word list as hive builds it into the library: suggestBrainKey() imports it on demand and passes it to
+# the wasm, which does not carry it
+get_target_property( HIVE_PROTOCOL_BINARY_DIR hive_protocol BINARY_DIR )
+set( BRAIN_KEY_WORDS_TS "${CMAKE_CURRENT_BINARY_DIR}/brain_key_words.ts" )
+add_custom_command(
+  OUTPUT "${BRAIN_KEY_WORDS_TS}"
+  COMMAND "${CMAKE_COMMAND}"
+    "-DINPUT=${HIVE_PROTOCOL_BINARY_DIR}/include/hive/protocol/words.b64"
+    "-DOUTPUT=${BRAIN_KEY_WORDS_TS}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/write_brain_key_words.cmake"
+  DEPENDS "${HIVE_PROTOCOL_BINARY_DIR}/include/hive/protocol/words.b64" "${CMAKE_CURRENT_SOURCE_DIR}/write_brain_key_words.cmake"
+  COMMENT "Generating the brain key word list module"
+  VERBATIM
+)
+add_custom_target( brain_key_words_ts ALL DEPENDS "${BRAIN_KEY_WORDS_TS}" )
+# words.b64 is generated with the sources of hive_protocol, in its directory
+add_dependencies( brain_key_words_ts hive_protocol )
+INSTALL( FILES "${BRAIN_KEY_WORDS_TS}"
+  COMPONENT "wax_brain_key_words_ts"
+  DESTINATION .
+)
+
 # Both links install their wax.common.wasm to the same destination, so they must
 # produce the same binary: keep the wasm-level passes shared and put only
 # JS-glue options in each target's LINK_OPTIONS.
@@ -86,7 +115,7 @@ set( WAX_BINARYEN_EXTRA_PASSES
 DEFINE_WASM_TARGET_FOR( wax
   TARGET_ENVIRONMENT "web"
   LINK_LIBRARIES hive_protocol
-  LINK_OPTIONS -sNO_DYNAMIC_EXECUTION=1 -sALLOW_MEMORY_GROWTH=1 #-gsource-map=inline
+  LINK_OPTIONS -sNO_DYNAMIC_EXECUTION=1 -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 #-gsource-map=inline
   ${WAX_BINARYEN_EXTRA_PASSES}
   # show function names:
   # -O0 -g3 --profiling-funcs
@@ -95,7 +124,7 @@ DEFINE_WASM_TARGET_FOR( wax
 DEFINE_WASM_TARGET_FOR( wax
   TARGET_ENVIRONMENT "node"
   LINK_LIBRARIES hive_protocol
-  LINK_OPTIONS -sALLOW_MEMORY_GROWTH=1 #-gsource-map=inline
+  LINK_OPTIONS -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 #-gsource-map=inline
   ${WAX_BINARYEN_EXTRA_PASSES}
   # show function names:
   # -O0 -g3 --profiling-funcs

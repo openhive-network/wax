@@ -554,6 +554,21 @@ test.describe('Wax object interface foundation tests', () => {
     expect(retVal).toEqual('ff86c404c24b152fb7610100046f746f6d076330666633336108657778686e6a626a98080000');
   });
 
+  test('Should throw WaxError with the C++ diagnostics on a binary transaction with an invalid operation tag', async ({ waxTest }) => {
+    const retVal = await waxTest(async({ wax, base }) => {
+      try {
+        base.convertTransactionFromBinaryForm('0000000000000000000001ff');
+      } catch (error) {
+        return { isWaxError: error instanceof wax.WaxError, message: (error as Error).message };
+      }
+
+      return undefined;
+    });
+
+    expect(retVal?.isWaxError).toBe(true);
+    expect(retVal?.message).toMatch(/^Non-typed Error during Wasm call: std::runtime_error: \{.*static_variant tag is invalid/);
+  });
+
   test('Should be able to create a recurrent transfer with underlying extensions using transaction interface', async ({ waxTest }) => {
     const retVal = await waxTest(async({ wax, base }) => {
       const tx = base.createTransactionWithTaPoS("04c1c7a566fc0da66aee465714acee7346b48ac2", "2023-08-01T15:38:48");
@@ -962,12 +977,16 @@ test.describe('Wax object interface foundation tests', () => {
 
   test('Should be able to suggest brain key', async ({ waxTest }) => {
     const retVal = await waxTest.dynamic(async({ base }) => {
-      return base.suggestBrainKey();
+      const brainKey = await base.suggestBrainKey();
+
+      return { ...brainKey, calculatedPublicKey: base.calculatePublicKey(brainKey.wifPrivateKey) };
     });
 
     expect(retVal.associatedPublicKey).toHaveLength(53);
-    expect((retVal.brainKey as string).length).toBeGreaterThan(0);
+    expect(retVal.brainKey.split(' ')).toHaveLength(16);
+    expect(retVal.brainKey).toBe(retVal.brainKey.toUpperCase());
     expect(retVal.wifPrivateKey).toHaveLength(51);
+    expect(retVal.calculatedPublicKey).toBe(retVal.associatedPublicKey);
   });
 
   test('Should be able to convert between raw private key -> WIF formats', async ({ waxTest }) => {
