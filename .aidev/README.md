@@ -82,7 +82,7 @@ the suite runs. A path is matched exactly or, for an entry ending in `/`, by pre
 
 | Suite | Changed paths that run it | Why |
 |---|---|---|
-| both | `.aidev/project.yaml`, `.aidev/runtime/`, `.aidev/select-suite.sh`, `.aidev/junit-helpers.sh` | the binding, the image and the junit writer the suite runs with |
+| both | `.aidev/project.yaml`, `.aidev/runtime/`, `.aidev/select-suite.sh` | the binding and the image the suite runs with |
 | both | `.aidev/compiler-cache.sh`, `ts/scripts/sccache_redis_probe.sh` | whether and how the native builds compile through sccache |
 | both | `hive` (the submodule), `hive/`, `.gitmodules`, `core/` | the native builds compile `core/` and hive's protocol library and fc, and generate code from `hive/libraries/protocol/proto` (proto_builder, `grpc_tools.protoc`); `python/wax/poetry.lock` pins hiveio-api from the submodule |
 | `rust` | `rust/`, `.aidev/run-rust.sh` | `rust/build.sh`, `rust/test.sh` and the crates they build |

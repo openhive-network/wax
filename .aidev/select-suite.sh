@@ -25,7 +25,6 @@ COMMON_PATHS=(
     .aidev/project.yaml
     .aidev/runtime/
     .aidev/select-suite.sh
-    .aidev/junit-helpers.sh
     .aidev/compiler-cache.sh
     ts/scripts/sccache_redis_probe.sh
     .gitmodules
