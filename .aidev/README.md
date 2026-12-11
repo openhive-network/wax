@@ -18,8 +18,11 @@ Every suite runs in one image that AIDEV builds itself (see
 ## Suites
 
 `.aidev/run-checks.sh <suite> <step>... [<project>...] [-- <playwright argument>...]` runs the named steps and writes
-`test-results/aidev-<suite>/junit.xml`, one test case per step with the step's log tail
-as the failure body. `tests` adds `playwright-junit.xml` beside it, one case per test.
+the step file `test-results/aidev-<suite>/cases.tsv`, one case per step with the step's log
+for a failure. `tests` copies Playwright's JSON report (`ts/results.json`) beside it as
+`playwright.json`, one result per test; when that report is missing after the run, is not
+JSON or has no `stats` object, a failing `playwright-report` case names the reason and the
+`tests` step fails, whatever Playwright's exit status.
 A step after a failed one is reported as skipped, except after `include-refs` and
 `example-lockfiles`, which no step needs.
 
@@ -145,18 +148,21 @@ in `ts` does, so a change under `rust/` must pass it.
 
 `.aidev/run-rust.sh <suite> [rust::<test>...]` runs CI's `build_rust` and `test_rust` offline:
 `rust/build.sh --in-container release`, then `rust/test.sh --in-container release --test
-detailed`. It writes `test-results/aidev-<suite>/rust-junit.xml` with a `build` case, one
-case per test (a failure's captured output as its body) and the tests in
-`LIVE_CHAIN_TESTS` as skipped cases; logs go to `test-results/aidev-<suite>/rust/`.
-After that text run, which alone decides the exit code, the same tests run once more with
-the same arguments in libtest's JSON event format into `rust/libtest.json` (one event per
-line; lines that are not JSON, such as `fetch_beekeeper.sh`'s, go to
-`rust/libtest.stderr.log`). The format is unstable, so `RUSTC_BOOTSTRAP=1` reaches the
-test binary only, through cargo's `CARGO_TARGET_<host>_RUNNER`: set for the whole cargo
-call it rebuilds proc-macro2, anyhow and thiserror and their dependents (about 41 s, and
-again on the next call without it). One line on standard error compares its ok, failed
-and ignored counts with the text run's. When the JSON run cannot start or libtest refuses
-it, no `libtest.json` is left and one line on standard error names the reason.
+detailed`, once, in libtest's JSON event format. Its reports and logs go to
+`test-results/aidev-<suite>/rust/`: `libtest.json`, one event per line and the only
+per-test record (a failure's captured output in its event), and the step file `cases.tsv`
+with the `build` case and the tests in `LIVE_CHAIN_TESTS` as skipped cases, each with its
+reason. Lines of the test run that are not JSON, such as `fetch_beekeeper.sh`'s, and
+cargo's standard error go to `rust/tests.log`. The format is unstable, so
+`RUSTC_BOOTSTRAP=1` reaches the test binary only, through cargo's
+`CARGO_TARGET_<host>_RUNNER`: set for the whole cargo call it rebuilds proc-macro2, anyhow
+and thiserror and their dependents (about 41 s, and again on the next call without it).
+A failed test exits 101, cargo's status. When `libtest.json` is missing after the run,
+has a line that is not JSON, or lacks the suite's `started` event or its final suite event
+(`ok` or `failed`), a failing `libtest-report` case names the reason and `rust/tests.log`,
+and the suite exits 1 whatever cargo's status: 101 stays reserved for failed tests, which
+`tests_failed_exit` lets a re-run or quarantine pardon. A failed build exits 1 with its
+`build` case and runs no tests.
 
 - `LIVE_CHAIN_TESTS` lists, one per line with its reason, the `detailed` tests that need a
   live chain: `custom_chain_online_tx::create_account_and_transfer_to_it_in_one_transaction`,
@@ -214,11 +220,11 @@ suite, below), what CI's Python jobs run, against the checkout:
 | `test-tools-hived-handle` | `python/test_tools/tests/hived_handle_tests/run_tests.sh`, behind the replay server | `test_tools_hived_handle` |
 | `visitor example` | `examples/python/run_example.sh` | `test_wax_protobuf_python_examples` |
 
-It writes `test-results/aidev-<suite>/python-junit.xml`: a testsuite `python` with the
-step cases above, then each pytest group's own junit as a testsuite named after the
-group. A failing step's log tail is its failure body; after a failed build the other
-steps are skipped cases. Logs, the per-group junit files and the replay servers' logs go
-to `test-results/aidev-<suite>/python/`. It exits non-zero when any case failed. On
+It writes, under `test-results/aidev-<suite>/python/`, the step file `cases.tsv` with the
+step cases above (a failing step's log named beside it; after a failed build the other
+steps are skipped cases) and each pytest group's own junit, `<group>-junit.xml`, with the
+logs and the replay servers' logs. It exits non-zero when any step or pytest group
+failed. On
 2026-11-05: wax 1121 passed and 8 skipped, helpy 99, test-tools unit 110 and hived-handle
 8 passed.
 
@@ -287,13 +293,11 @@ and history are as they were.
   `python3.14` and `PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1` (what CI sets) through the
   compiler cache, installed into `venv-wax-3.14` and `venv-test-tools-3.14`, then the
   four pytest groups and the visitor example there. The step cases carry the version
-  (`build (3.14)`, `protobuf pattern (3.14)`, ...), the steps' testsuite is
-  `python-3.14` and the groups' are `wax-3.14`, `helpy-3.14`, `test-tools-unit-3.14`
-  and `test-tools-hived-handle-3.14`. AIDEV identifies a case by its classname and
-  name only, not its testsuite, so every pytest case's name ends in ` (3.14)` too
-  (`test_reblog (3.14)`, `test_x[a] (3.14)`), added to each group's junit before the
-  merge (`junit_tag_cases`), while its classname stays as pytest wrote it and still
-  names the test file. No case collides with one of the `python` suite's. The id
+  (`build (3.14)`, `protobuf pattern (3.14)`, ...). AIDEV identifies a case by its
+  classname and name only, not its testsuite, so every pytest case's name ends in
+  ` (3.14)` too (`test_reblog (3.14)`, `test_x[a] (3.14)`), added to each group's own
+  junit in place after the group runs (`junit_tag_cases` in `run-python.sh`), while its
+  classname stays as pytest wrote it and still names the test file. No case collides with one of the `python` suite's. The id
   `tests/.../test_follow_operation.py::test_reblog (3.14)` is not a node id pytest can
   run; AIDEV records this command suite's cases but never re-runs them by node id.
   After a failed build the other steps are skipped cases.
@@ -306,9 +310,9 @@ and history are as they were.
   pre-commit's output, when that environment or a hook environment cannot be prepared
   (offline, a hook environment missing from the image's `PRE_COMMIT_HOME` fails there).
   Otherwise each hook id runs on its own, in the config's order, and every hook it
-  reports is a case of the testsuite `pre-commit` named `<id>: <name>`: Passed is a
+  reports is a case of the step file `python/pre-commit/cases.tsv` named `<id>: <name>`: Passed is a
   pass, Skipped (`no files to check`, from the config's `files` filter) a skipped case,
-  Failed a failure whose body is the hook's output and, when the hook rewrote files
+  Failed a failure whose log is the hook's output and, when the hook rewrote files
   (ruff `--fix`, ruff-format, pretty-format-json `--autofix`, trailing-whitespace,
   end-of-file-fixer, detect-missing-init `--create`), the diff of what it changed. A
   rewrite stays for the next hook, as in CI's single run. A hook that pre-commit cannot
@@ -318,9 +322,8 @@ and history are as they were.
   before. On CI's develop pipeline 185080: 12 hooks passed, `check-yaml` and the three
   `poetry-lock` hooks skipped (`no files to check`).
 
-It writes `test-results/aidev-<slot>-python314/python-junit.xml` and its logs under
-`test-results/aidev-<slot>-python314/python/` (the hooks' under `python/pre-commit/`:
-each hook's output and diff), and exits non-zero when any case failed.
+It writes its reports and logs under `test-results/aidev-<slot>-python314/python/` (the
+hooks' step file, output and diffs under `python/pre-commit/`), and exits non-zero when any case failed.
 
 To run it locally (as above):
 
@@ -413,33 +416,30 @@ address stops answering the suites build uncached:
   `aidev artifact list --workflow <id>`, which lists e.g.
   `full/rust:test-results/aidev-full-rust/sccache.tsv`, then
   `aidev artifact read <citation>`.
-- every suite also declares test reports with a `format`, which AIDEV's Testbed reads on
-  its own side and records as rows beside the JUnit the suite writes with
-  `junit-helpers.sh`: each ts suite's step file (`cases.tsv`, every slot) as `step-log`
+- every suite also declares its test reports with a `format`, which AIDEV's Testbed reads
+  on its own side and records as the suite's rows: each ts suite's step file (`cases.tsv`, every slot) as `step-log`
   with `id_prefix: "<slot>::"` and, where it runs `tests`, Playwright's JSON report
-  (`ts/results.json`, copied to `playwright.json` beside `playwright-junit.xml`) as
+  (`ts/results.json`, copied to `playwright.json`) as
   `playwright-json`; rust's `rust/libtest.json` as `libtest-json` and its step file
   `rust/cases.tsv` as `step-log`; the python suites' step file `python/cases.tsv` as
   `step-log` and each pytest group's own JUnit (`python/<group>-junit.xml`) as
   `junit-xml`; and `python314`'s `python/pre-commit/cases.tsv` as `step-log` with
   `id_prefix: "pre-commit::"`. They change no verdict: a declared report that is missing
-  or cannot be read is logged as "report unread" in the gate's evidence. A row whose id
-  equals its JUnit case is recorded once, so each test keeps one id: rust's
-  `libtest.json` declares `id_prefix: "rust::"`, which puts `rust::` in front of the
-  module path cargo prints (`rust::<module>::<test>`, as in `rust/cases.tsv` and the
-  JUnit), `python314`'s step file declares `id_prefix: "python-3.14::"` in place of the
-  suite name the `step-log` reader would use, matching the JUnit's
-  `python-3.14::<step>`, and each prefix of a ts step file is the testsuite name the
-  helper gives its JUnit. Each suite lists its per-test report first (Playwright's JSON,
+  or cannot be read is logged as "report unread" in the gate's evidence, which is why
+  `run-rust.sh` and `run-checks.sh` fail on their own when `libtest.json` or
+  `playwright.json` is not readable (the `libtest-report` and `playwright-report` cases
+  above). Each test keeps one id: rust's `libtest.json` declares `id_prefix: "rust::"`,
+  which puts `rust::` in front of the module path cargo prints (`rust::<module>::<test>`),
+  `python314`'s step file declares `id_prefix: "python-3.14::"` in place of the suite
+  name the `step-log` reader would use (`python-3.14::<step>`), and each ts step file's
+  prefix is its slot (`<slot>::<step>`). Each suite lists its per-test report first (Playwright's JSON,
   libtest, the wax group's JUnit), before its step file: a reader that takes the first
-  declared report it reads gets the tests' ids. Expected differences between the reports
-  of one run: the `should_panic` test
-  `mock_base::authority_trace_for_self_declared_account_authority` is only in
-  `libtest.json` (`libtest_cases` does not match the line cargo prints for it), so it is
-  recorded once as `rust::mock_base::...`; the `build` step and the skip row of the
-  `LIVE_CHAIN_TESTS` test only in the step file and the JUnit; the `pre-commit` skip row
-  after a failed build only in the python314 step file; and the `playwright run` case
-  `junit_add_unreported_failure` adds when Playwright exits non-zero only in the JUnit.
+  declared report it reads gets the tests' ids. Rows found in one report only: the
+  `build` step and the skip row of the `LIVE_CHAIN_TESTS` test only in rust's step file;
+  the `pre-commit` skip row after a failed build only in the python314 step file. The
+  `should_panic` test `mock_base::authority_trace_for_self_declared_account_authority`,
+  which the former text run's parser dropped, is recorded from `libtest.json` as
+  `rust::mock_base::authority_trace_for_self_declared_account_authority`.
 - the suites that can run single tests declare a `rerun:` rule with `classify: true`
   (aidev's `docs/architecture/project-profile.md`, "`rerun:`"), which AIDEV uses to run
   a failing test again by its id: ts appends `--`, the test files and `-g` with the
