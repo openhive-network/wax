@@ -14,6 +14,8 @@ from Cython.Build import cythonize  # type: ignore
 from setuptools.command.build_ext import build_ext
 from setuptools.extension import Extension
 
+from build_jobs import choose_build_jobs
+
 
 def log(*args: Any) -> None:
     # Write to both stderr and a log file for debugging
@@ -228,9 +230,10 @@ class CustomBuild(build_ext):
             (self.logs_dir / "build_stdout.log").open("w") as stdout,
             (self.logs_dir / "build_stderr.log").open("w") as stderr,
         ):
-            log(f"building with {build_command}")
+            jobs = choose_build_jobs()
+            log(f"building with {build_command} using {jobs.number} parallel jobs ({jobs.reason})")
             subprocess.run(
-                [build_command, "-j", f"{os.cpu_count()}"],
+                [build_command, "-j", f"{jobs.number}"],
                 stdout=stdout,
                 stderr=stderr,
                 cwd=self.cpp_build_dir,
