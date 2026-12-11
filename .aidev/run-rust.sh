@@ -6,10 +6,13 @@
 #
 #   .aidev/run-rust.sh <suite> [rust::<test>...]
 #
-# Writes test-results/aidev-<suite>/rust-junit.xml: a `build` case, one case per
-# test, and the tests in LIVE_CHAIN_TESTS as skipped. Given test ids (`rust::`
-# and the test's full path, as its case is named), runs only those tests, with
-# --exact; an id naming no test in `detailed` is a failing case. Tracked files the build
+# Runs the `detailed` tests once, in libtest's JSON event format, into
+# test-results/aidev-<suite>/rust/libtest.json, and writes the step file
+# rust/cases.tsv beside it: a `build` case and the tests in LIVE_CHAIN_TESTS as
+# skipped. Given test ids (`rust::` and the test's full path), runs only those
+# tests, with --exact; an id naming no test in `detailed` is a failing case. A test
+# failure exits 101, cargo's status; a run that leaves no readable libtest.json
+# adds a failing `libtest-report` case and exits 1. Tracked files the build
 # rewrites (the regenerated proto sources, the beekeeper version pin) are put
 # back as they were before the run. See .aidev/README.md.
 set -uo pipefail
@@ -44,13 +47,10 @@ RESTORED_PATHS=(
 )
 
 out="$root/test-results/aidev-$suite"
-junit="$out/rust-junit.xml"
 logs="$out/rust"
 mkdir -p "$out"
-rm -rf "$junit" "$logs"; mkdir -p "$logs"
+rm -rf "$logs"; mkdir -p "$logs"
 cases="$logs/cases.tsv"; : > "$cases"
-
-source .aidev/junit-helpers.sh
 
 backup="$(mktemp -d)"
 tar -cf "$backup/tracked.tar" "${RESTORED_PATHS[@]}"
@@ -93,83 +93,53 @@ if [ "$build_rc" -ne 0 ]; then
     tail -40 "$logs/build.log" >&2
     printf 'case\tbuild\tfail\t%s\trust/build.sh --in-container release failed\t%s\n' \
         "$((SECONDS - t0))" "$logs/build.log" >> "$cases"
-    junit_write_cases "$junit" rust "$cases"
     exit 1
 fi
 printf 'case\tbuild\tpass\t%s\t\n' "$((SECONDS - t0))" >> "$cases"
 
-# Appends a case per test in libtest's output LOG to CASES, the failing ones
-# with their captured output under DIR as the failure body.
-libtest_cases() {
-    LOG="$1" CASES="$2" DIR="$3" node -e '
-const fs = require("fs");
-const path = require("path");
-const { LOG, CASES, DIR } = process.env;
-const lines = fs.readFileSync(LOG, "utf8").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split("\n");
-const outputs = {};
-let current = null;
-for (const line of lines) {
-  const header = line.match(/^---- (\S+) stdout ----$/);
-  if (header) { current = header[1]; outputs[current] = []; continue; }
-  if (current && /^(failures:|successes:)$/.test(line)) { current = null; continue; }
-  if (current) outputs[current].push(line);
-}
-const rows = [];
-for (const line of lines) {
-  const m = line.match(/^test (\S+) \.\.\. (ok|FAILED|ignored)\b/);
-  if (!m) continue;
-  const [, name, result] = m;
-  if (result === "ok") rows.push(["case", name, "pass", 0, ""]);
-  else if (result === "ignored") rows.push(["case", name, "skip", 0, "#[ignore]"]);
-  else {
-    const log = path.join(DIR, `${rows.length}.log`);
-    fs.writeFileSync(log, (outputs[name] || ["(no captured output)"]).join("\n"));
-    rows.push(["case", name, "fail", 0, "test failed", log]);
-  }
-}
-fs.appendFileSync(CASES, rows.map((r) => r.join("\t") + "\n").join(""));
-' < /dev/null
-}
-
-# Reruns the tests with ARGS in libtest's JSON event format (unstable on stable
-# rustc, hence RUSTC_BOOTSTRAP) into $logs/libtest.json, one event per line, for
-# comparison with the text run. Never fails: a run libtest refused or that could
-# not start leaves no libtest.json and one line on stderr saying why.
+# Runs the tests with ARGS in libtest's JSON event format (unstable on stable
+# rustc, hence RUSTC_BOOTSTRAP) into $logs/libtest.json, one event per line, and
+# the rest of the output into $logs/tests.log. Returns cargo's exit status.
 libtest_json() {
-    local json="$logs/libtest.json" err="$logs/libtest.stderr.log" rc=0 runner
+    local json="$logs/libtest.json" rc=0 runner
     # RUSTC_BOOTSTRAP goes to the test binary only, through cargo's runner:
     # proc-macro2, anyhow and thiserror rebuild when cargo sees it (41 s here,
     # and as long again for the next cargo call without it).
     runner="CARGO_TARGET_$(rustc -vV | sed -n 's/^host: //p' | tr '[:lower:]-' '[:upper:]_')_RUNNER"
     (cd rust && env "$runner=env RUSTC_BOOTSTRAP=1" bash test.sh --in-container release --test detailed -- \
-        "$@" -Z unstable-options --format json) > "$json.raw" 2> "$err" < /dev/null || rc=$?
-    # fetch_beekeeper.sh shares test.sh's stdout; keep its lines out of the stream.
+        "$@" -Z unstable-options --format json) > "$json.raw" 2> "$logs/tests.log" < /dev/null || rc=$?
+    # fetch_beekeeper.sh and output a test writes past libtest's capture share
+    # test.sh's stdout; keep their lines out of the stream.
     grep -E '^\{' "$json.raw" > "$json"
-    grep -vE '^\{' "$json.raw" >> "$err"
+    grep -vE '^\{' "$json.raw" >> "$logs/tests.log"
     rm -f "$json.raw"
-    if ! grep -qE '^\{ *"type": *"suite", *"event": *"started"' "$json"; then
-        local reason
-        reason="$(grep -m1 -E '^error' "$err")"
-        rm -f "$json"
-        echo "libtest-json: no report, cargo test exited ${rc}: ${reason:-see $err}" >&2
-        return 0
-    fi
-    JSON="$json" LOG="$logs/tests.log" node -e '
+    return "$rc"
+}
+
+# Prints why $logs/libtest.json is no readable report of a whole run (missing, a
+# line that is not JSON, no suite `started` event, or no final suite event `ok` or
+# `failed` after it) and fails; otherwise prints libtest's counts to stderr.
+libtest_report_check() {
+    REPORT="$logs/libtest.json" node -e '
 const fs = require("fs");
-const json = { ok: 0, failed: 0, ignored: 0 };
-for (const line of fs.readFileSync(process.env.JSON, "utf8").split("\n")) {
+const { REPORT: path } = process.env;
+const fail = (reason) => { console.log(reason); process.exit(1); };
+if (!fs.existsSync(path)) fail(`no ${path}`);
+let started = false, result = null, n = 0;
+for (const line of fs.readFileSync(path, "utf8").split("\n")) {
+  n++;
   if (!line) continue;
-  const e = JSON.parse(line);
-  if (e.type === "test" && e.event in json) json[e.event]++;
+  let e;
+  try { e = JSON.parse(line); } catch { fail(`line ${n} of ${path} is not JSON`); }
+  if (e.type !== "suite") continue;
+  if (e.event === "started") { started = true; result = null; }
+  else if (started && (e.event === "ok" || e.event === "failed")) result = e;
 }
-const text = { passed: 0, failed: 0, ignored: 0 };
-const log = fs.readFileSync(process.env.LOG, "utf8").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
-for (const m of log.matchAll(/^test result: \S+\. (\d+) passed; (\d+) failed; (\d+) ignored;/gm)) {
-  text.passed += +m[1]; text.failed += +m[2]; text.ignored += +m[3];
-}
-console.error(`libtest-json: ${json.ok} ok, ${json.failed} failed, ${json.ignored} ignored, ` +
-  `text run: ${text.passed} passed, ${text.failed} failed, ${text.ignored} ignored`);
-' < /dev/null || echo "libtest-json: could not count $json" >&2
+if (!started) fail(`${path} has no suite "started" event`);
+if (!result) fail(`${path} has no final suite event ("ok" or "failed")`);
+console.error(`test result: ${result.event}. ${result.passed} passed; ${result.failed} failed; ` +
+  `${result.ignored} ignored; ${result.filtered_out} filtered out`);
+' < /dev/null
 }
 
 # Of the selected tests, appends a failing case to $cases for each one the
@@ -186,7 +156,7 @@ listed_selection() {
 }
 
 rust_tests() {
-    local rc=0 list_rc=0 args=(--exact) filters=() t
+    local rc=0 list_rc=0 args=(--exact) filters=() t reason
     for t in "${LIVE_CHAIN_TESTS[@]}"; do args+=(--skip "$t"); done
     # A renamed or removed test would otherwise leave an entry that skips nothing.
     (cd rust && bash test.sh --in-container release --test detailed -- --list --format terse) \
@@ -194,11 +164,16 @@ rust_tests() {
     [ "${#selected[@]}" -eq 0 ] || mapfile -t filters < <(listed_selection)
     # With a selection of which no test exists, cargo would run them all.
     if [ "${#selected[@]}" -eq 0 ] || [ "${#filters[@]}" -gt 0 ]; then
-        (cd rust && bash test.sh --in-container release --test detailed -- "${args[@]}" "${filters[@]}") \
-            > "$logs/tests.log" 2>&1 < /dev/null || rc=$?
-        mkdir -p "$logs/failures"
-        libtest_cases "$logs/tests.log" "$cases" "$logs/failures" || return 1
-        libtest_json "${args[@]}" "${filters[@]}"
+        libtest_json "${args[@]}" "${filters[@]}" || rc=$?
+        # libtest.json is the tests' only record: without it a run would pass with
+        # none recorded. Not 101, which says tests failed and a re-run may pardon.
+        if ! reason="$(libtest_report_check)"; then
+            tail -40 "$logs/tests.log" >&2
+            echo "libtest-report: ${reason}, cargo test exited ${rc}" >&2
+            printf 'case\tlibtest-report\tfail\t0\t%s (cargo test exited %s)\t%s\n' \
+                "$reason" "$rc" "$logs/tests.log" >> "$cases"
+            rc=1
+        fi
     fi
     [ "$list_rc" -eq 0 ] && [ "${#filters[@]}" -eq "${#selected[@]}" ] || rc=1
     for t in "${LIVE_CHAIN_TESTS[@]}"; do
@@ -214,13 +189,10 @@ rust_tests() {
                 "$t" "$logs/list.log" >> "$cases"
         fi
     done
-    junit_write_cases "$junit" rust "$cases"
-    [ "$rc" -ne 0 ] && junit_add_unreported_failure "$junit" rust "cargo test" "$logs/tests.log" "$rc"
-    [ -f "$logs/tests.log" ] && grep -E '^test result:' "$logs/tests.log" >&2
     return "$rc"
 }
 
 rc=0
-run_with_junit_fallback "$junit" rust rust_tests || rc=$?
+rust_tests || rc=$?
 compiler_cache_stats >&2
 exit "$rc"

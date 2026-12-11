@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The checks AIDEV's verification slots run (.aidev/project.yaml), as junit: each
-# named step is a test case in test-results/aidev-<suite>/junit.xml (its log tail
-# the failure body), and the Playwright step adds one case per test in
-# test-results/aidev-<suite>/playwright-junit.xml.
+# The checks AIDEV's verification slots run (.aidev/project.yaml): each named step
+# is a case in the step file test-results/aidev-<suite>/cases.tsv (its log the
+# failure's), and the Playwright step writes its JSON report, one result per test,
+# to test-results/aidev-<suite>/playwright.json.
 #
 #   .aidev/run-checks.sh <suite> <step>... [<project>...] [-- <playwright argument>...]
 #
@@ -27,8 +27,8 @@
 #                (the proto diff of CI's test_wax_wasm_proto_pattern)
 #   build-tests  package.json `build:test`: the beekeeper signer and the test sources
 #   tests        Playwright, the projects in OFFLINE_PROJECTS and UNMAPPED_OFFLINE_PROJECTS
-#                below (or the named ones); its JUnit is copied to playwright-junit.xml
-#                and its JSON report to playwright.json
+#                below (or the named ones); its JSON report is copied to playwright.json,
+#                and a run that leaves none readable fails with a `playwright-report` case
 # and two steps that need none of them and skip none after them when they fail:
 #   include-refs each submodule in INCLUDE_REFS committed at the `ref:` of its
 #                project's `include:` in .gitlab-ci.yml, one case per submodule
@@ -102,14 +102,12 @@ out="$root/test-results/aidev-$suite"
 rm -rf "$out"; mkdir -p "$out"
 cases="$out/cases.tsv"; : > "$cases"
 
-source .aidev/junit-helpers.sh
 # shellcheck source=compiler-cache.sh
 source .aidev/compiler-cache.sh "$out/sccache.tsv" >&2
 # shellcheck source=pnpm-deps.sh
 if ! (cd ts && source ../.aidev/pnpm-deps.sh) > "$out/install.log" 2>&1; then
     tail -40 "$out/install.log" >&2
     printf 'case\tinstall\tfail\t0\tpnpm install --offline failed\t%s\n' "$out/install.log" >> "$cases"
-    junit_write_cases "$out/junit.xml" "$suite" "$cases"
     exit 1
 fi
 
@@ -222,15 +220,35 @@ proto_pattern() {
         ts/protobuf_patterns/proto ts/wasm/dist/lib/proto
 }
 
+# Prints why $out/playwright.json is no readable Playwright report (missing, not
+# JSON, or without its `stats` object or its `suites` array) and fails.
+playwright_report_check() {
+    REPORT="$out/playwright.json" node -e '
+const fs = require("fs");
+const { REPORT: path } = process.env;
+const fail = (reason) => { console.log(reason); process.exit(1); };
+if (!fs.existsSync(path)) fail(`no ${path}`);
+let report;
+try { report = JSON.parse(fs.readFileSync(path, "utf8")); } catch { fail(`${path} is not JSON`); }
+const stats = report && report.stats;
+if (!stats || typeof stats !== "object" || Array.isArray(stats)) fail(`${path} has no "stats" object`);
+if (!Array.isArray(report.suites)) fail(`${path} has no "suites" array`);
+' < /dev/null
+}
+
 playwright_tests() {
-    local rc=0 args=()
+    local rc=0 args=() reason
     for p in "${projects[@]}"; do args+=("--project=$p"); done
     rm -f ts/results.xml ts/results.json
     (cd ts && pnpm run pretest && unset CI && pnpm exec playwright test --workers 4 "${args[@]}" "${playwright_args[@]}") || rc=$?
     [ -s ts/results.json ] && cp ts/results.json "$out/playwright.json"
-    if [ -s ts/results.xml ]; then
-        cp ts/results.xml "$out/playwright-junit.xml"
-        [ "$rc" -ne 0 ] && junit_add_unreported_failure "$out/playwright-junit.xml" playwright "playwright run" "$out/tests.log" "$rc"
+    # playwright.json is the tests' only record: without it a run would pass with
+    # none recorded.
+    if ! reason="$(playwright_report_check)"; then
+        echo "playwright-report: ${reason}, playwright exited ${rc}"
+        printf 'case\tplaywright-report\tfail\t0\t%s (playwright exited %s)\t%s\n' \
+            "$reason" "$rc" "$out/tests.log" >> "$cases"
+        [ "$rc" -ne 0 ] || rc=1
     fi
     return "$rc"
 }
@@ -249,5 +267,4 @@ for s in "${steps[@]}"; do
         tests) step tests playwright_tests ;;
     esac
 done
-junit_write_cases "$out/junit.xml" "$suite" "$cases"
 exit "$status"
