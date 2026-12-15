@@ -7,15 +7,15 @@ settings:
 overrides:
   '@hiveio/wax': file:../../../ts
   '@hiveio/wax-signers-beekeeper': file:../../../ts/packages/signers-beekeeper
-  '@hiveio/beekeeper': 1.28.10-rc3
+  '@hiveio/beekeeper': 1.28.10-rc4
 
 importers:
 
   .:
     dependencies:
       '@hiveio/beekeeper':
-        specifier: 1.28.10-rc3
-        version: 1.28.10-rc3
+        specifier: 1.28.10-rc4
+        version: 1.28.10-rc4
       '@hiveio/wax':
         specifier: file:../../../ts
         version: file:../../../ts
@@ -49,8 +49,8 @@ packages:
     resolution: {integrity: sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg==}
     engines: {node: '>=6.9.0'}
 
-  '@hiveio/beekeeper@1.28.10-rc3':
-    resolution: {integrity: sha1-4PASFMbqbzZIT4o5FvH5f2pnurc=, tarball: https://gitlab.syncad.com/api/v4/projects/558/packages/npm/@hiveio/beekeeper/-/@hiveio/beekeeper-1.28.10-rc3.tgz}
+  '@hiveio/beekeeper@1.28.10-rc4':
+    resolution: {integrity: sha1-03b+5tbvQGZ4nrx+tGu7SD5Q8Po=, tarball: https://gitlab.syncad.com/api/v4/projects/558/packages/npm/@hiveio/beekeeper/-/@hiveio/beekeeper-1.28.10-rc4.tgz}
     engines: {node: '>=24'}
 
   '@hiveio/wax-signers-beekeeper@file:../../../ts/packages/signers-beekeeper':
@@ -1254,16 +1254,16 @@ snapshots:
 
   '@babel/helper-validator-identifier@7.29.7': {}
 
-  '@hiveio/beekeeper@1.28.10-rc3': {}
+  '@hiveio/beekeeper@1.28.10-rc4': {}
 
   '@hiveio/wax-signers-beekeeper@file:../../../ts/packages/signers-beekeeper':
     dependencies:
-      '@hiveio/beekeeper': 1.28.10-rc3
+      '@hiveio/beekeeper': 1.28.10-rc4
       '@hiveio/wax': file:../../../ts
 
   '@hiveio/wax-signers-external@file:../../../ts/packages/signers-external':
     dependencies:
-      '@hiveio/beekeeper': 1.28.10-rc3
+      '@hiveio/beekeeper': 1.28.10-rc4
       '@hiveio/wax': file:../../../ts
       '@hiveio/wax-signers-beekeeper': file:../../../ts/packages/signers-beekeeper
       zod: 4.6.7

@@ -18,7 +18,7 @@ catalogs:
       version: 3.5.44
 
 overrides:
-  '@hiveio/beekeeper': 1.28.10-rc3
+  '@hiveio/beekeeper': 1.28.10-rc4
 
 importers:
 
