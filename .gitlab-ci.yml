@@ -187,6 +187,13 @@ hiveio_api_package:
     PYPROJECT_DIR: "${API_GENERATION_DIR}/api_generation"
     GIT_SUBMODULE_STRATEGY: recursive
     PACKAGE_REGISTRY_PROJECT_ID: "198"  # Push to hive/hive registry, not wax
+    # Release 2.1.0 depends on the published hiveio-api 1.28.10 (PyPI and the registry of hive), not on the version
+    # poetry-dynamic-versioning computes from the hive submodule: its commit has no tag, so that would be a .post
+    # build, which PyPI does not have. The API description (openapi.json) of hiveio-api 1.28.10 is identical to the
+    # one of the submodule commit. With this variable every `poetry version -s` below, and the one in
+    # hiveio_api_package.sh, gives 1.28.10. Set for this job only: the version of wax itself comes from the wax tag.
+    # Remove it when the hive submodule points at a hive tag whose hiveio-api is published.
+    POETRY_DYNAMIC_VERSIONING_BYPASS: "1.28.10"
   needs: []
   extends: .hiveio_api_package_template
   script:
