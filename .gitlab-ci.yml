@@ -1077,11 +1077,16 @@ clean_python_docs_preview:
   when: manual
   allow_failure: true
 
+# The image installs hiveio-wax==<tag> from the GitLab package registry, so it is built
+# only after deploy_wheel_to_gitlab has uploaded that wheel (and in its stage: a job
+# cannot need a job of a later stage).
 build_and_publish_wax_doc_snippets_image:
   extends: .docker_image_builder_job_template
   needs:
   - job: build_wheel
-  stage: build
+  - job: deploy_wheel_to_gitlab
+    artifacts: false
+  stage: deploy
   variables:
     PYPROJECT_DIR: "${WAX_DIR}"
   script:
@@ -1099,7 +1104,7 @@ build_and_publish_wax_doc_snippets_image:
 
 test_wax_doc_snippets_image:
   extends: .docker_image_builder_job_template
-  stage: test
+  stage: deploy
   needs:
   - job: build_and_publish_wax_doc_snippets_image
   script:
