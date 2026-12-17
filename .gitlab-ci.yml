@@ -1288,10 +1288,32 @@ build_test_tools_wheel:
   - WAX_VERSION="${WHEEL_BUILD_VERSION}"
   - echo "Using wax version ${WAX_VERSION} from registry"
   - poetry -C "${TEST_TOOLS_DIR}" add --lock -- "hiveio-wax==${WAX_VERSION}"
+  script:
+  - !reference [.build_wheel_template, script]
+    # PyPI refuses direct references (`name @ file://...` or any other URL) in Requires-Dist
+  - |
+    python3 - "${TEST_TOOLS_DIR}"/dist/*.whl <<'EOF'
+    import sys
+    import zipfile
+
+    direct_references = []
+    for wheel in sys.argv[1:]:
+        with zipfile.ZipFile(wheel) as archive:
+            metadata = next(name for name in archive.namelist() if name.endswith(".dist-info/METADATA"))
+            for line in archive.read(metadata).decode().splitlines():
+                if line.startswith("Requires-Dist:") and "@" in line.split(";")[0]:
+                    direct_references.append(f"{wheel}: {line}")
+    if direct_references:
+        sys.exit("ERROR: the wheel requires packages by direct reference, which PyPI refuses:\n" + "\n".join(direct_references))
+    EOF
   artifacts:
     when: always
     paths:
     - "${TEST_TOOLS_DIR}/dist/"
+      # poetry publish uploads the Requires-Dist of the project, not of the wheel: the deploy jobs
+      # take the pyproject the wheel was built from, which requires hiveio-wax from the registry
+    - "${TEST_TOOLS_DIR}/pyproject.toml"
+    - "${TEST_TOOLS_DIR}/poetry.lock"
     expire_in: 1 week
 
 deploy_test_tools_wheel_to_gitlab:
