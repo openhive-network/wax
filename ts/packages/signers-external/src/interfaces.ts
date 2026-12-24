@@ -1,4 +1,4 @@
-import type { AEncryptionProvider, IOnlineEncryptionProvider, TAccountName, TPublicKey, TRole } from "@hiveio/wax";
+import type { AEncryptionProvider, IOnlineEncryptionProvider, THexString, TSignature, TAccountName, TPublicKey, TRole } from "@hiveio/wax";
 
 export interface IExternalWalletKeyInfo {
   publicKey: TPublicKey;
@@ -42,6 +42,15 @@ export interface IExternalWalletContent extends IOnlineEncryptionProvider, AEncr
    * @param removeWalletStorage - allows also to clear whole wallet storage, including locally saved encryption password.
    */
   clearContents(removeWalletStorage: boolean): Promise<void>;
+
+  /**
+   * Signs a digest
+   *
+   * @param {THexString} sigDigest digest in hex format
+   *
+   * @returns {Promise<TSignature>} signed data in hex format
+   */
+  signDigest(sigDigest: THexString): Promise<TSignature>;
 };
 
 /**

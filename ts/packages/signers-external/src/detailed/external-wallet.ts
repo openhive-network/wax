@@ -1,4 +1,4 @@
-import { AEncryptionProvider, ISignatureTransaction, type IWaxBaseInterface, TAccountName, TPublicKey, TRole, TSignature } from "@hiveio/wax";
+import { AEncryptionProvider, ISignatureTransaction, type THexString, type IWaxBaseInterface, TAccountName, TPublicKey, TRole, TSignature } from "@hiveio/wax";
 import { BeekeeperProvider  } from "@hiveio/wax-signers-beekeeper";
 import createBeekeeper, { IBeekeeperInstance, IBeekeeperUnlockedWallet } from "@hiveio/beekeeper";
 import { TokenProvider as AuthTokenProvider, GoogleStorageProvider } from "../storage-providers/google-storage-provider.js";
@@ -228,6 +228,12 @@ class WalletContent extends AEncryptionProvider implements IExternalWalletConten
     const signature = await this.keyStorage.wallet.signDigest(this.publicKey, transaction.sigDigest);
 
     return [signature];
+  }
+
+  public async signDigest(sigDigest: THexString): Promise<TSignature> {
+    const signature = await this.keyStorage.wallet.signDigest(this.publicKey, sigDigest);
+
+    return signature;
   }
 };
 
